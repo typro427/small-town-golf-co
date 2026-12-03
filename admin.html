@@ -179,6 +179,99 @@ td.r,th.r{text-align:right}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--pine);color:#F2F7EE;padding:10px 16px;border-radius:999px;font-weight:600;z-index:40;box-shadow:0 10px 30px -10px rgba(0,0,0,.4)}
 @media (prefers-color-scheme:dark){.toast{color:#0D1610}}
 @media (prefers-reduced-motion:no-preference){.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(24px);opacity:.6}}}
+/* view switch */
+.views{display:inline-flex;background:var(--sunk);border-radius:999px;padding:3px;gap:2px}
+.views button{border:0;background:transparent;cursor:pointer;border-radius:999px;padding:8px 14px;font:700 14px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.views button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ist-draft{color:var(--s-done);background:var(--s-done-bg)}
+.ist-sent{color:var(--s-new);background:var(--s-new-bg)}
+.ist-paid{color:var(--s-ready);background:var(--s-ready-bg)}
+.ist-void{color:var(--s-cancel);background:var(--s-cancel-bg)}
+.invlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.invlink{width:100%;display:flex;gap:10px;align-items:center;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;cursor:pointer;text-align:left}
+.invlink:hover{background:var(--hover)}
+.invlink b{font:700 16px/1 var(--display);letter-spacing:.04em}
+.invlink .num{margin-left:auto}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* invoice editor */
+.inv-editor{position:fixed;inset:0;z-index:30;background:var(--ground);display:flex;flex-direction:column}
+.inv-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--surface)}
+.inv-bar .ttl{font:800 22px/1 var(--display);text-transform:uppercase;letter-spacing:.03em}
+.inv-bar select{width:auto;padding:7px 10px}
+.inv-bar .msg{font-size:14px;color:var(--muted);margin-right:auto}
+.inv-hint{font-size:13px;color:var(--warn);background:var(--warn-bg);border-radius:999px;padding:6px 12px;display:inline-flex;gap:8px;align-items:center}
+.inv-hint button{border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+.inv-editor .confirm{margin:10px 20px 0}
+.inv-scroll{flex:1;overflow:auto;padding:20px 16px 60px}
+.inv-tip{max-width:816px;margin:0 auto 10px;color:var(--muted);font-size:13px}
+.paper{position:relative;max-width:816px;min-height:1056px;margin:0 auto;background:#fff;color:#1b241d;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.08),0 20px 50px -20px rgba(0,0,0,.25);padding:56px 60px;font:400 14px/1.45 var(--body);color-scheme:light}
+.paper table{min-width:0}
+.paper tbody tr{cursor:default}
+.paper tbody tr:hover{background:transparent}
+.paper .ed{display:block;border:1px dashed transparent;background:transparent;border-radius:6px;padding:3px 6px;margin:-4px -7px;width:calc(100% + 14px);color:inherit;font:inherit;min-height:0;resize:none;overflow:hidden;box-shadow:none}
+.paper .ed:hover{border-color:#c9d3c4;background:#fafcf8}
+.paper .ed:focus{border-color:#3F7F2A;background:#f6fbf2;box-shadow:none}
+.paper .ed.bad{border-color:#B3261E;background:#fdf1ef}
+.paper .ed::placeholder{color:#9aa69c}
+.p-head{display:flex;justify-content:space-between;gap:30px;align-items:flex-start}
+.p-from{display:flex;gap:14px;align-items:flex-start;flex:1;min-width:0}
+.p-from img{width:64px;height:64px;flex:none}
+.p-from textarea{color:#3d4b40}
+.p-title{text-align:right;min-width:250px}
+.p-title h1{margin:0 0 12px;font:800 46px/1 var(--display);letter-spacing:.05em;text-transform:uppercase;color:#17391F}
+.p-meta{border-collapse:collapse;margin-left:auto;width:auto}
+.p-meta th{font:700 12px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:#6a786d;text-align:right;padding:6px 14px 6px 0;border:0;white-space:nowrap}
+.p-meta td{padding:5px 0;border:0;text-align:right;width:150px}
+.p-meta .ed{text-align:right}
+.p-lbl{font:700 12px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:#6a786d;margin-bottom:8px}
+.p-bill{margin:36px 0 26px;max-width:340px}
+.p-items{width:100%;border-collapse:collapse}
+.p-items th{font:700 12px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:#fff;background:#17391F;padding:10px;text-align:left;border:0}
+.p-items th.r,.p-items td.r{text-align:right}
+.p-items td{padding:8px 10px;border-bottom:1px solid #e3e9df;vertical-align:top}
+.p-items td:nth-child(2){width:84px}
+.p-items td:nth-child(3){width:124px}
+.p-items td:nth-child(4){width:120px;padding-top:11px}
+.p-items td:nth-child(5){width:34px;padding:6px 0}
+.p-items .ed.r{text-align:right}
+.rm{border:0;background:none;cursor:pointer;color:#9aa69c;font-size:20px;line-height:1;width:28px;height:28px;border-radius:50%}
+.rm:hover{background:#fdf1ef;color:#B3261E}
+.addline{margin:10px 0 0;border:1.5px dashed #c9d3c4;background:transparent;color:#3F7F2A;border-radius:8px;padding:7px 12px;cursor:pointer;font:700 13px/1 var(--display);letter-spacing:.08em;text-transform:uppercase}
+.addline:hover{background:#f6fbf2}
+.p-bottom{display:flex;gap:40px;justify-content:space-between;align-items:flex-start;margin-top:26px}
+.p-notes{flex:1;max-width:360px}
+.p-totals{border-collapse:collapse;width:310px;flex:none}
+.p-totals th{text-align:left;font-weight:500;color:#3d4b40;padding:6px 14px 6px 0;border:0;white-space:nowrap}
+.p-totals td{text-align:right;padding:6px 0;border:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.p-totals td .ed{display:inline-block;width:100px;margin:-4px -7px -4px 2px;text-align:right}
+.p-totals th .ed{display:inline-block;width:62px;margin:-4px 2px;text-align:right}
+.p-totals .tot th,.p-totals .tot td{border-top:2px solid #17391F;padding-top:10px;font-weight:700;color:#1b241d}
+.p-totals .due th,.p-totals .due td{background:#17391F;color:#fff;font:800 20px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;padding:12px}
+.stamp{position:absolute;top:300px;right:110px;transform:rotate(-12deg);border:4px solid currentColor;border-radius:10px;padding:6px 16px;font:800 42px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;opacity:.7;pointer-events:none}
+.stamp.paid{color:#2E7D32}
+.stamp.void{color:#B3261E}
+@media (max-width:700px){.paper{padding:28px 20px}.p-head,.p-bottom{flex-direction:column}.p-totals{width:100%}.p-notes{max-width:none}.p-title{text-align:left;min-width:0}.p-meta{margin-left:0}}
+
+/* business details */
+.modal{position:fixed;inset:0;z-index:35;background:rgba(8,16,10,.38);display:grid;place-items:center;padding:16px}
+.modal .card{width:min(540px,100%);max-height:92vh;overflow:auto}
+.modal .hint{margin:0;color:var(--muted);font-size:14px}
+
+@media print{
+  @page{size:letter;margin:.5in}
+  body>*:not(#invEditor){display:none!important}
+  html,body{background:#fff!important}
+  .inv-editor{position:static;display:block;background:#fff}
+  .inv-scroll{overflow:visible;padding:0}
+  .noprint,.inv-tip,.inv-bar,.inv-editor .confirm{display:none!important}
+  .paper{box-shadow:none;border-radius:0;padding:0;max-width:none;min-height:0}
+  .paper .ed{border-color:transparent!important;background:transparent!important}
+  .paper .ed::placeholder{color:transparent}
+  .paper input[type=date]::-webkit-calendar-picker-indicator{display:none}
+  .zero{display:none}
+  .p-items th,.p-totals .due th,.p-totals .due td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 </style>
 </head>
 <body>
@@ -199,13 +292,14 @@ td.r,th.r{text-align:right}
 <div id="appView" hidden>
   <header class="top"><div class="bar">
     <a class="brand" href="/admin"><img src="/favicon.png" alt=""><div><b>Small Town Golf Co.</b><span>Sales portal</span></div></a>
+    <div class="views" role="group" aria-label="Section"><button type="button" id="vOrders" aria-pressed="true">Orders</button><button type="button" id="vInvoices" aria-pressed="false">Invoices</button></div>
     <button class="btn" type="button" id="newBtn">+ New order</button>
     <a class="btn ghost" href="/api/admin/export.csv" id="exportBtn">Export CSV</a>
     <a class="btn ghost" href="/" target="_blank" rel="noopener">View site</a>
     <button class="btn ghost" type="button" id="logoutBtn">Sign out</button>
   </div></header>
 
-  <main>
+  <main id="ordersView">
     <section class="kpis" aria-label="Summary">
       <div class="kpi" id="k-new"><span class="label">New orders</span><span class="v num">–</span><span class="s">Waiting for your reply</span></div>
       <div class="kpi"><span class="label">Open orders</span><span class="v num" id="k-open">–</span><span class="s" id="k-balls">Not yet delivered</span></div>
@@ -232,6 +326,30 @@ td.r,th.r{text-align:right}
         <tbody id="rows"></tbody>
       </table>
       <div class="empty" id="empty" hidden><b>No orders here yet</b><span id="emptyText">Orders from the website show up here the moment they’re placed.</span></div>
+    </section>
+  </main>
+
+  <main id="invoicesView" hidden>
+    <section class="filters">
+      <div class="tabs" id="invTabs" role="group" aria-label="Filter invoices by status"></div>
+      <div class="tools">
+        <label class="search"><span class="label" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search invoices</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="iq" type="search" placeholder="Search invoice # or customer">
+        </label>
+        <button class="btn ghost" type="button" id="bizBtn">Business details</button>
+        <button class="btn" type="button" id="newInvBtn">+ New invoice</button>
+      </div>
+    </section>
+    <section class="tablewrap">
+      <table>
+        <thead><tr>
+          <th class="label">Invoice</th><th class="label">Date</th><th class="label">Bill to</th><th class="label">Order</th>
+          <th class="label">Status</th><th class="label r">Total</th><th class="label r">Balance due</th>
+        </tr></thead>
+        <tbody id="invRows"></tbody>
+      </table>
+      <div class="empty" id="invEmpty" hidden><b>No invoices yet</b><span id="invEmptyText"></span></div>
     </section>
   </main>
 </div>
@@ -309,6 +427,13 @@ td.r,th.r{text-align:right}
       </div>
     </section>
 
+    <section class="card" id="invCard">
+      <h3>Invoices</h3>
+      <ul class="invlist" id="orderInvoices"></ul>
+      <p class="src" id="orderInvNone" style="margin:0">No invoice for this order yet.</p>
+      <div><button class="btn ghost" type="button" id="createInvBtn">Create invoice</button></div>
+    </section>
+
     <section class="card">
       <h3>Private notes</h3>
       <div class="f"><label class="label" for="o-internal">Only you can see these</label><textarea id="o-internal" data-k="internal_notes" maxlength="8000" placeholder="Proof sent, pickup plans, supplier order…"></textarea></div>
@@ -337,6 +462,81 @@ td.r,th.r{text-align:right}
     <button class="btn" type="button" id="saveBtn">Save changes</button>
   </div>
 </aside>
+
+<!-- Invoice editor -->
+<div class="inv-editor" id="invEditor" hidden role="dialog" aria-modal="true" aria-labelledby="invBarTitle">
+  <div class="inv-bar">
+    <button class="btn ghost" type="button" id="invBack">← Back</button>
+    <span class="ttl" id="invBarTitle">Invoice</span>
+    <select id="invStatus" aria-label="Invoice status"><option value="draft">Draft</option><option value="sent">Sent</option><option value="paid">Paid</option><option value="void">Void</option></select>
+    <span class="msg" id="invMsg" role="status"></span>
+    <span class="inv-hint" id="invPaidHint" hidden>The order shows <b id="invPaidAmt"></b> paid <button type="button" id="invSyncPaid">Use that</button></span>
+    <button class="btn ghost" type="button" id="invDelete">Delete</button>
+    <button class="btn ghost" type="button" id="invPrint">Print / PDF</button>
+    <button class="btn" type="button" id="invSave">Save</button>
+  </div>
+  <div class="confirm" id="invDelConfirm" hidden>Delete this invoice for good? The order stays.
+    <button class="btn danger solid" type="button" id="invDelYes">Delete</button>
+    <button class="btn ghost" type="button" id="invDelNo">Keep it</button>
+  </div>
+  <div class="confirm" id="invLeaveConfirm" hidden>This invoice has unsaved changes.
+    <button class="btn" type="button" id="invLeaveSave">Save</button>
+    <button class="btn danger" type="button" id="invLeaveDiscard">Discard</button>
+    <button class="btn ghost" type="button" id="invLeaveStay">Keep editing</button>
+  </div>
+  <div class="inv-scroll">
+    <p class="inv-tip">Click anything on the invoice to change it. Print / PDF prints exactly what you see; choose “Save as PDF” in the print window to get a file.</p>
+    <article class="paper" id="paper">
+      <div class="stamp" id="invStamp" hidden></div>
+      <header class="p-head">
+        <div class="p-from"><img src="/favicon.png" alt=""><textarea id="i-from" class="ed" rows="4" maxlength="1000" aria-label="From (your business)" placeholder="Your business name, address, phone"></textarea></div>
+        <div class="p-title">
+          <h1>Invoice</h1>
+          <table class="p-meta">
+            <tr><th>Invoice #</th><td><input id="i-number" class="ed" maxlength="40" aria-label="Invoice number"></td></tr>
+            <tr><th>Date</th><td><input id="i-date" class="ed" type="date" aria-label="Invoice date"></td></tr>
+            <tr><th>Due</th><td><input id="i-due" class="ed" maxlength="80" aria-label="Due" placeholder="Due on receipt"></td></tr>
+            <tr id="i-orderrow"><th>Order</th><td id="i-order"></td></tr>
+          </table>
+        </div>
+      </header>
+      <section class="p-bill"><div class="p-lbl">Bill to</div><textarea id="i-billto" class="ed" rows="3" maxlength="1000" aria-label="Bill to" placeholder="Customer name, team or business, email"></textarea></section>
+      <table class="p-items">
+        <thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Amount</th><th class="noprint"><span class="label" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Remove</span></th></tr></thead>
+        <tbody id="i-items"></tbody>
+      </table>
+      <button class="addline noprint" type="button" id="i-add">+ Add line</button>
+      <div class="p-bottom">
+        <div class="p-notes"><div class="p-lbl">Notes</div><textarea id="i-notes" class="ed" rows="3" maxlength="4000" aria-label="Notes" placeholder="Payment instructions, thank-you note…"></textarea></div>
+        <table class="p-totals">
+          <tr><th>Subtotal</th><td id="t-sub"></td></tr>
+          <tr id="r-disc"><th>Discount</th><td>−<input id="i-discount" class="ed" inputmode="decimal" aria-label="Discount in dollars" placeholder="0.00"></td></tr>
+          <tr id="r-tax"><th>Tax <input id="i-tax" class="ed" inputmode="decimal" aria-label="Tax percent" placeholder="0">%</th><td id="t-tax"></td></tr>
+          <tr class="tot"><th>Total</th><td id="t-total"></td></tr>
+          <tr id="r-paid"><th>Paid</th><td>−<input id="i-paid" class="ed" inputmode="decimal" aria-label="Amount paid in dollars" placeholder="0.00"></td></tr>
+          <tr class="due"><th>Balance due</th><td id="t-bal"></td></tr>
+        </table>
+      </div>
+    </article>
+  </div>
+</div>
+
+<!-- Business details -->
+<div class="modal" id="bizModal" hidden role="dialog" aria-modal="true" aria-labelledby="bizTitle">
+  <section class="card">
+    <h3 id="bizTitle">Business details</h3>
+    <p class="hint">These fill in the top and the notes of each new invoice. You can still change them on any single invoice.</p>
+    <div class="grid2">
+      <div class="f full"><label class="label" for="biz-name">Business name</label><input id="biz-name" maxlength="120"></div>
+      <div class="f full"><label class="label" for="biz-address">Address</label><textarea id="biz-address" maxlength="400" rows="2" style="min-height:0"></textarea></div>
+      <div class="f"><label class="label" for="biz-phone">Phone</label><input id="biz-phone" maxlength="40"></div>
+      <div class="f"><label class="label" for="biz-email">Email</label><input id="biz-email" maxlength="200"></div>
+      <div class="f full"><label class="label" for="biz-website">Website</label><input id="biz-website" maxlength="200"></div>
+      <div class="f full"><label class="label" for="biz-notes">Default invoice notes</label><textarea id="biz-notes" maxlength="2000" placeholder="e.g. Pay by Venmo @smalltowngolf or check to Small Town Golf Co."></textarea></div>
+    </div>
+    <div class="tools"><span class="src" id="bizMsg" style="margin-right:auto"></span><button class="btn ghost" type="button" id="bizCancel">Cancel</button><button class="btn" type="button" id="bizSave">Save</button></div>
+  </section>
+</div>
 
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -379,7 +579,7 @@ function el(tag, attrs, ...kids){ const e = document.createElement(tag); for (co
 function pill(s){ return el('span',{class:'pill st-'+s, text:SNAME[s]||s}); }
 
 // ---------- views ----------
-function showLogin(){ $('appView').hidden = true; closeDrawer(true); $('loginView').hidden = false; setTimeout(()=>$('pw').focus(), 0); }
+function showLogin(){ $('appView').hidden = true; closeDrawer(true); $('invEditor').hidden = true; $('bizModal').hidden = true; $('loginView').hidden = false; setTimeout(()=>$('pw').focus(), 0); }
 async function showApp(){ $('loginView').hidden = true; $('appView').hidden = false; buildTabs(); await refresh(); openFromHash(); }
 
 $('loginForm').addEventListener('submit', async (e) => {
@@ -519,12 +719,17 @@ $('o-mat').addEventListener('input', renderProfit);
 function openDrawer(){ $('scrim').hidden = false; $('drawer').hidden = false; document.body.style.overflow='hidden'; }
 function closeDrawer(silent){
   $('scrim').hidden = true; $('drawer').hidden = true; document.body.style.overflow='';
-  state.current = null; if (!silent && location.hash) history.replaceState(null,'',location.pathname);
+  state.current = null; if (!silent && location.hash) history.replaceState(null,'', $('invoicesView').hidden ? location.pathname : '#invoices');
 }
 $('closeBtn').addEventListener('click', () => closeDrawer());
 $('cancelBtn').addEventListener('click', () => closeDrawer());
 $('scrim').addEventListener('click', () => closeDrawer());
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('bizModal').hidden) { $('bizModal').hidden = true; return; }
+  if (!$('invEditor').hidden) { closeInvoice(); return; }
+  if (!$('drawer').hidden) closeDrawer();
+});
 
 function setArt(frameId, dlId, url, has, emptyText){
   const fr = $(frameId); fr.textContent = '';
@@ -548,6 +753,7 @@ async function openOrder(id){
     $('prevFrame').parentElement.hidden = false;
     $('logoFile').value = '';
     renderMoney(order); renderTimeline(events);
+    $('invCard').hidden = false; loadOrderInvoices(id);
     openDrawer();
   } catch (err) { toast(err.message); }
 }
@@ -575,7 +781,7 @@ function newOrder(){
   setFields({ status:'new' }); buildPipeline('new');
   $('activityCard').hidden = true; $('deleteZone').hidden = true;
   setArt('logoFrame','logoDl','', false, 'No logo uploaded'); $('prevFrame').parentElement.hidden = true;
-  $('logoFile').value = ''; renderMoney(null);
+  $('logoFile').value = ''; renderMoney(null); $('invCard').hidden = true;
   $('saveBtn').textContent = 'Create order'; $('dMsg').textContent = '';
   openDrawer(); setTimeout(()=>$('o-name').focus(), 50);
 }
@@ -651,7 +857,258 @@ $('delYes').addEventListener('click', async () => {
   catch (err) { $('dMsg').textContent = err.message; }
 });
 
-function openFromHash(){ const m = /^#order-(\d+)$/.exec(location.hash); if (m) openOrder(Number(m[1])); }
+
+// ---------- invoices ----------
+const ISTAT = [['draft','Draft'],['sent','Sent'],['paid','Paid'],['void','Void']];
+const INAME = Object.fromEntries(ISTAT);
+const inv = { filter:'all', q:'', current:null, dirty:false };
+function ipill(s){ return el('span',{class:'pill ist-'+s, text:INAME[s]||s}); }
+const centsToField = (c) => c === null || c === undefined ? '' : (c/100).toFixed(2);
+// Dollars typed in a box -> cents. Blank = 0. Not a valid amount = null.
+function parseDollars(v){ const t = String(v).trim(); if (t === '') return 0; const n = Number(t.replace(/[$,\s]/g,'')); return Number.isFinite(n) && n >= 0 ? Math.round(n*100) : null; }
+
+function setView(v){
+  const iv = v === 'invoices';
+  $('ordersView').hidden = iv; $('invoicesView').hidden = !iv;
+  $('vOrders').setAttribute('aria-pressed', String(!iv)); $('vInvoices').setAttribute('aria-pressed', String(iv));
+  $('newBtn').hidden = iv; $('exportBtn').hidden = iv;
+  if (iv) loadInvoices();
+}
+$('vOrders').addEventListener('click', () => { setView('orders'); history.replaceState(null,'',location.pathname); refresh().catch(()=>{}); });
+$('vInvoices').addEventListener('click', () => { setView('invoices'); history.replaceState(null,'','#invoices'); });
+
+function buildInvTabs(counts){
+  const box = $('invTabs'); box.textContent = '';
+  const total = Object.values(counts || {}).reduce((a,b) => a + b, 0);
+  for (const [k,label] of [['all','All'], ...ISTAT]) {
+    const b = el('button',{type:'button','aria-pressed':String(inv.filter===k)}, label, el('span',{class:'c num',text:String(k==='all' ? total : (counts && counts[k]) || 0)}));
+    b.addEventListener('click', () => { inv.filter = k; loadInvoices(); });
+    box.append(b);
+  }
+}
+let iqTimer;
+$('iq').addEventListener('input', () => { clearTimeout(iqTimer); iqTimer = setTimeout(() => { inv.q = $('iq').value.trim(); loadInvoices(); }, 220); });
+
+async function loadInvoices(){
+  const params = new URLSearchParams();
+  if (inv.filter !== 'all') params.set('status', inv.filter);
+  if (inv.q) params.set('q', inv.q);
+  try {
+    const { invoices, counts } = await api('/api/admin/invoices?' + params);
+    buildInvTabs(counts);
+    const tb = $('invRows'); tb.textContent = '';
+    $('invEmpty').hidden = invoices.length > 0;
+    $('invEmptyText').textContent = inv.q ? 'Nothing matches “' + inv.q + '”.' : inv.filter !== 'all' ? 'No invoices with this status.'
+      : 'Open an order and click “Create invoice”, or start a blank one with “+ New invoice”.';
+    for (const i of invoices) {
+      const who = (i.bill_to || '').split('\n');
+      const tr = el('tr',{tabindex:'0'},
+        el('td',{}, el('div',{class:'ono',text:i.number || '—'})),
+        el('td',{class:'num',text: i.issue_date ? fmtDate(i.issue_date) : '—'}),
+        el('td',{class:'who'}, el('b',{text: who[0] || i.order_customer || '—'}), el('span',{text: who[1] || ''})),
+        el('td',{class:'num'}, i.order_no ? el('span',{text:i.order_no}) : el('span',{class:'src',text:'—'})),
+        el('td',{}, ipill(i.status)),
+        el('td',{class:'r num',text: money(i.total_cents)}),
+        el('td',{class:'r num'}, i.status === 'void' ? el('span',{class:'src',text:'—'}) : i.balance_cents === 0 ? el('span',{class:'src',text:'Paid'}) : el('b',{text:money(i.balance_cents)}))
+      );
+      tr.addEventListener('click', () => openInvoice(i.id));
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') openInvoice(i.id); });
+      tb.append(tr);
+    }
+  } catch (err) { toast(err.message); }
+}
+
+// --- editor ---
+function autoGrow(t){ t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
+function itemRow(it){
+  const d = el('textarea',{class:'ed',rows:'1',maxlength:'1000','aria-label':'Description',placeholder:'What you’re charging for'}); d.value = it.description || '';
+  const q = el('input',{class:'ed r num',inputmode:'decimal','aria-label':'Quantity'}); q.value = it.qty ?? '';
+  const u = el('input',{class:'ed r num',inputmode:'decimal','aria-label':'Unit price in dollars',placeholder:'0.00'}); u.value = it.unit_cents ? centsToField(it.unit_cents) : '';
+  const amt = el('td',{class:'r num amt'});
+  const rm = el('button',{type:'button',class:'rm','aria-label':'Remove this line',title:'Remove this line',text:'×'});
+  const tr = el('tr',{}, el('td',{},d), el('td',{class:'r'},q), el('td',{class:'r'},u), amt, el('td',{class:'noprint'},rm));
+  rm.addEventListener('click', () => { tr.remove(); invChanged(); });
+  for (const x of [d,q,u]) x.addEventListener('input', () => { if (x === d) autoGrow(d); invChanged(); });
+  return tr;
+}
+function readItems(){
+  return [...$('i-items').children].map((tr) => {
+    const [d,q,u] = tr.querySelectorAll('textarea,input');
+    return { description: d.value, qty: q.value.trim(), unit_dollars: u.value.trim() };
+  });
+}
+function recalc(){
+  let sub = 0;
+  for (const tr of $('i-items').children) {
+    const [,q,u] = tr.querySelectorAll('textarea,input');
+    const qt = q.value.trim(); const qn = qt === '' ? 0 : Number(qt.replace(/,/g,''));
+    const qBad = !Number.isFinite(qn) || qn < 0; const uc = parseDollars(u.value);
+    q.classList.toggle('bad', qBad); u.classList.toggle('bad', uc === null);
+    const a = qBad || uc === null ? null : Math.round(qn * uc);
+    tr.querySelector('.amt').textContent = a === null ? '—' : money(a);
+    if (a !== null) sub += a;
+  }
+  const disc = parseDollars($('i-discount').value), paid = parseDollars($('i-paid').value);
+  const tt = $('i-tax').value.trim(); const taxP = tt === '' ? 0 : Number(tt.replace('%',''));
+  const taxBad = !Number.isFinite(taxP) || taxP < 0 || taxP > 100;
+  $('i-discount').classList.toggle('bad', disc === null); $('i-paid').classList.toggle('bad', paid === null); $('i-tax').classList.toggle('bad', taxBad);
+  const d = Math.min(disc || 0, sub);
+  const tax = taxBad ? 0 : Math.round((sub - d) * taxP / 100);
+  const total = sub - d + tax;
+  $('t-sub').textContent = money(sub); $('t-tax').textContent = money(tax);
+  $('t-total').textContent = money(total); $('t-bal').textContent = money(Math.max(0, total - (paid || 0)));
+  $('r-disc').classList.toggle('zero', !disc); $('r-tax').classList.toggle('zero', !taxP || taxBad); $('r-paid').classList.toggle('zero', !paid);
+}
+function invChanged(){ inv.dirty = true; $('invMsg').textContent = 'Unsaved changes'; recalc(); }
+function setStamp(s){ const st = $('invStamp'); st.hidden = !(s === 'paid' || s === 'void'); st.textContent = INAME[s] || ''; st.className = 'stamp ' + s; }
+
+function fillInvoice(i){
+  $('invBarTitle').textContent = i.number || 'Invoice';
+  $('invStatus').value = i.status; setStamp(i.status);
+  $('i-from').value = i.from_text || ''; $('i-number').value = i.number || '';
+  $('i-date').value = i.issue_date || ''; $('i-due').value = i.due_text || '';
+  $('i-order').textContent = i.order_no || ''; $('i-orderrow').hidden = !i.order_no;
+  $('i-billto').value = i.bill_to || ''; $('i-notes').value = i.notes || '';
+  $('i-discount').value = i.discount_cents ? centsToField(i.discount_cents) : '';
+  $('i-tax').value = i.tax_percent ? String(i.tax_percent) : '';
+  $('i-paid').value = i.paid_cents ? centsToField(i.paid_cents) : '';
+  const tb = $('i-items'); tb.textContent = '';
+  for (const it of (i.items || [])) tb.append(itemRow(it));
+  if (!tb.children.length) tb.append(itemRow({ qty: 1 }));
+  const showHint = !!i.order_id && i.order_paid_cents !== null && i.order_paid_cents !== undefined && i.order_paid_cents !== i.paid_cents;
+  $('invPaidHint').hidden = !showHint; if (showHint) $('invPaidAmt').textContent = money(i.order_paid_cents);
+  $('invDelConfirm').hidden = true; $('invLeaveConfirm').hidden = true;
+  inv.dirty = false; $('invMsg').textContent = '';
+  recalc();
+  requestAnimationFrame(() => document.querySelectorAll('#paper textarea').forEach(autoGrow));
+}
+async function openInvoice(id){
+  try {
+    const { invoice } = await api('/api/admin/invoices/' + id);
+    inv.current = invoice;
+    $('invEditor').hidden = false; document.body.style.overflow = 'hidden';
+    fillInvoice(invoice);
+    $('invEditor').querySelector('.inv-scroll').scrollTop = 0;
+    history.replaceState(null,'','#invoice-' + id);
+  } catch (err) { toast(err.message); }
+}
+function closeInvoice(force){
+  if (inv.dirty && !force) { $('invLeaveConfirm').hidden = false; return; }
+  $('invEditor').hidden = true; inv.current = null; inv.dirty = false;
+  document.body.style.overflow = $('drawer').hidden ? '' : 'hidden';
+  const orderOpen = !$('drawer').hidden && state.current && state.current.id;
+  history.replaceState(null,'', orderOpen ? '#order-' + state.current.id : $('invoicesView').hidden ? location.pathname : '#invoices');
+  if (!$('invoicesView').hidden) loadInvoices();
+  if (orderOpen) {
+    const oid = state.current.id;
+    loadOrderInvoices(oid);
+    api('/api/admin/orders/' + oid).then(({ events }) => { if (state.current && state.current.id === oid) renderTimeline(events); }).catch(()=>{});
+  }
+}
+async function saveInvoice(){
+  const i = inv.current; if (!i) return false;
+  const body = {
+    number: $('i-number').value, status: $('invStatus').value, issue_date: $('i-date').value, due_text: $('i-due').value,
+    from_text: $('i-from').value, bill_to: $('i-billto').value, items: readItems(),
+    discount_cents: $('i-discount').value, tax_percent: $('i-tax').value, paid_cents: $('i-paid').value, notes: $('i-notes').value,
+  };
+  $('invSave').disabled = true;
+  try {
+    await api('/api/admin/invoices/' + i.id, { method:'PATCH', body });
+    const { invoice } = await api('/api/admin/invoices/' + i.id);
+    inv.current = invoice; fillInvoice(invoice); toast((invoice.number || 'Invoice') + ' saved');
+    return true;
+  } catch (err) { $('invMsg').textContent = err.message; return false; }
+  finally { $('invSave').disabled = false; }
+}
+for (const id of ['i-from','i-number','i-date','i-due','i-billto','i-notes','i-discount','i-tax','i-paid']) {
+  $(id).addEventListener('input', () => { if ($(id).tagName === 'TEXTAREA') autoGrow($(id)); invChanged(); });
+}
+$('invStatus').addEventListener('change', () => {
+  const st = $('invStatus').value; setStamp(st); invChanged();
+  if (st === 'paid') {
+    const bal = parseDollars($('t-bal').textContent.replace(/[$,]/g,''));
+    if (bal) { const paid = parseDollars($('i-paid').value) || 0; $('i-paid').value = centsToField(paid + bal); recalc(); $('invMsg').textContent = 'Paid amount set to the full total – change it if needed'; }
+  }
+});
+$('i-add').addEventListener('click', () => { const tr = itemRow({ qty: 1 }); $('i-items').append(tr); tr.querySelector('textarea').focus(); invChanged(); });
+$('invSyncPaid').addEventListener('click', () => { if (!inv.current) return; $('i-paid').value = centsToField(inv.current.order_paid_cents); $('invPaidHint').hidden = true; invChanged(); });
+$('invSave').addEventListener('click', saveInvoice);
+$('invBack').addEventListener('click', () => closeInvoice());
+$('invLeaveSave').addEventListener('click', async () => { if (await saveInvoice()) closeInvoice(true); });
+$('invLeaveDiscard').addEventListener('click', () => closeInvoice(true));
+$('invLeaveStay').addEventListener('click', () => { $('invLeaveConfirm').hidden = true; });
+$('invDelete').addEventListener('click', () => { $('invDelConfirm').hidden = false; });
+$('invDelNo').addEventListener('click', () => { $('invDelConfirm').hidden = true; });
+$('invDelYes').addEventListener('click', async () => {
+  const i = inv.current; if (!i) return;
+  try { await api('/api/admin/invoices/' + i.id, { method:'DELETE' }); toast((i.number || 'Invoice') + ' deleted'); closeInvoice(true); }
+  catch (err) { $('invMsg').textContent = err.message; }
+});
+$('invPrint').addEventListener('click', () => {
+  const old = document.title;
+  const who = ($('i-billto').value.split('\n')[0] || '').trim();
+  document.title = ($('i-number').value.trim() || 'Invoice') + (who ? ' - ' + who : '');
+  document.querySelectorAll('#paper textarea').forEach(autoGrow);
+  window.print();
+  document.title = old;
+});
+window.addEventListener('beforeunload', (e) => { if (inv.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// --- from an order ---
+async function loadOrderInvoices(orderId){
+  const ul = $('orderInvoices');
+  try {
+    const { invoices } = await api('/api/admin/invoices?order=' + orderId);
+    if (!state.current || state.current.id !== orderId) return;
+    ul.textContent = '';
+    for (const i of invoices) {
+      const b = el('button',{type:'button',class:'invlink'}, el('b',{text:i.number}), ipill(i.status), el('span',{class:'num',text:money(i.total_cents)}));
+      b.addEventListener('click', () => openInvoice(i.id));
+      ul.append(el('li',{}, b));
+    }
+    $('orderInvNone').hidden = invoices.length > 0;
+    $('createInvBtn').textContent = invoices.length ? 'Create another invoice' : 'Create invoice';
+  } catch (err) { /* list stays as it was */ }
+}
+$('createInvBtn').addEventListener('click', async () => {
+  const o = state.current; if (!o || !o.id) return;
+  if ($('dMsg').textContent === 'Unsaved changes') { $('dMsg').textContent = 'Save the order first, then create the invoice.'; return; }
+  const btn = $('createInvBtn'); btn.disabled = true;
+  try {
+    const r = await api('/api/admin/invoices', { method:'POST', body:{ orderId: o.id, issueDate: todayISO() } });
+    toast(r.number + ' created'); await openInvoice(r.id);
+  } catch (err) { $('dMsg').textContent = err.message; }
+  finally { btn.disabled = false; }
+});
+$('newInvBtn').addEventListener('click', async () => {
+  try { const r = await api('/api/admin/invoices', { method:'POST', body:{ issueDate: todayISO() } }); toast(r.number + ' created'); await openInvoice(r.id); }
+  catch (err) { toast(err.message); }
+});
+
+// --- business details ---
+const BIZ = ['name','address','phone','email','website','notes'];
+$('bizBtn').addEventListener('click', async () => {
+  try {
+    const { business } = await api('/api/admin/business');
+    for (const k of BIZ) $('biz-' + k).value = business[k] || '';
+    $('bizMsg').textContent = ''; $('bizModal').hidden = false; $('biz-name').focus();
+  } catch (err) { toast(err.message); }
+});
+$('bizCancel').addEventListener('click', () => { $('bizModal').hidden = true; });
+$('bizSave').addEventListener('click', async () => {
+  const body = {}; for (const k of BIZ) body[k] = $('biz-' + k).value;
+  try { await api('/api/admin/business', { method:'PUT', body }); $('bizModal').hidden = true; toast('Business details saved'); }
+  catch (err) { $('bizMsg').textContent = err.message; }
+});
+
+function openFromHash(){
+  const h = location.hash;
+  let m;
+  if ((m = /^#order-(\d+)$/.exec(h))) openOrder(Number(m[1]));
+  else if ((m = /^#invoice-(\d+)$/.exec(h))) { setView('invoices'); openInvoice(Number(m[1])); }
+  else if (h === '#invoices') setView('invoices');
+}
 
 // Keep the list fresh while the portal is open.
 setInterval(() => { if (!$('appView').hidden && $('drawer').hidden && document.visibilityState === 'visible') refresh().catch(()=>{}); }, 60000);

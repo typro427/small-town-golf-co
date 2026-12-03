@@ -54,6 +54,28 @@ async function migrate() {
     );
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS unit_cost_cents INTEGER;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS material_cost_cents INTEGER;
+    CREATE TABLE IF NOT EXISTS invoices (
+      id             SERIAL PRIMARY KEY,
+      order_id       INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+      number         TEXT UNIQUE,
+      status         TEXT NOT NULL DEFAULT 'draft',
+      issue_date     DATE,
+      due_text       TEXT,
+      from_text      TEXT,
+      bill_to        TEXT,
+      items          JSONB NOT NULL DEFAULT '[]',
+      discount_cents INTEGER NOT NULL DEFAULT 0,
+      tax_percent    NUMERIC(6,3) NOT NULL DEFAULT 0,
+      paid_cents     INTEGER NOT NULL DEFAULT 0,
+      notes          TEXT,
+      created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS invoices_order_idx ON invoices(order_id);
+    CREATE TABLE IF NOT EXISTS settings (
+      key    TEXT PRIMARY KEY,
+      value  JSONB NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
     CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at DESC);
     CREATE INDEX IF NOT EXISTS order_events_order_idx ON order_events(order_id, at);

@@ -496,6 +496,213 @@ app.delete('/api/admin/orders/:id', requireAdmin, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- admin: invoices ----------
+const INVOICE_STATUSES = ['draft', 'sent', 'paid', 'void'];
+const INVOICE_STATUS_NAMES = { draft: 'Draft', sent: 'Sent', paid: 'Paid', void: 'Void' };
+const DEFAULT_BUSINESS = {
+  name: 'Small Town Golf Co.',
+  address: '',
+  phone: '',
+  email: 'SmallTownGolfCo@gmail.com',
+  website: 'smalltowngolfco.com',
+  notes: 'Thank you for supporting a local business!',
+};
+async function getBusiness(db = pool) {
+  const { rows } = await db.query(`SELECT value FROM settings WHERE key = 'business'`);
+  return { ...DEFAULT_BUSINESS, ...(rows[0] ? rows[0].value : {}) };
+}
+function businessFromText(b) {
+  return [b.name, b.address, [b.phone, b.email].filter(Boolean).join(' · '), b.website].filter(Boolean).join('\n');
+}
+const invoiceNo = (id) => `INV-${1000 + id}`;
+
+// Line items: [{ description, qty, unit_cents }]. Quantities may have decimals (e.g. 1.5 hours).
+function cleanItems(v) {
+  if (!Array.isArray(v) || v.length > 60) return undefined;
+  const out = [];
+  for (const it of v) {
+    if (!it || typeof it !== 'object') return undefined;
+    const description = clean(it.description, 1000);
+    const qtyRaw = it.qty === '' || it.qty === null || it.qty === undefined ? 0 : Number(String(it.qty).replace(/,/g, ''));
+    if (!Number.isFinite(qtyRaw) || qtyRaw < 0 || qtyRaw > 1_000_000) return undefined;
+    const unit = it.unit_dollars !== undefined ? moneyToCents(it.unit_dollars) : (Number.isInteger(it.unit_cents) ? it.unit_cents : null);
+    if (unit === undefined || (unit !== null && (unit < 0 || unit > 1_000_000_000))) return undefined;
+    if (!description && !qtyRaw && !unit) continue; // drop blank rows
+    out.push({ description, qty: Math.round(qtyRaw * 100) / 100, unit_cents: unit || 0 });
+  }
+  return out;
+}
+function invoiceTotals(inv) {
+  const items = Array.isArray(inv.items) ? inv.items : [];
+  const subtotal = items.reduce((s, it) => s + Math.round((Number(it.qty) || 0) * (it.unit_cents || 0)), 0);
+  const discount = Math.min(inv.discount_cents || 0, subtotal);
+  const taxRate = Number(inv.tax_percent) || 0;
+  const tax = Math.round((subtotal - discount) * taxRate / 100);
+  const total = subtotal - discount + tax;
+  return { subtotal_cents: subtotal, discount_cents: discount, tax_cents: tax, total_cents: total,
+    balance_cents: Math.max(0, total - (inv.paid_cents || 0)) };
+}
+function shapeInvoice(r) {
+  return { ...r, tax_percent: Number(r.tax_percent) || 0, issue_date: r.issue_date ? toISODate(r.issue_date) : null,
+    order_no: r.order_id ? orderNo(r.order_id) : null, ...invoiceTotals(r) };
+}
+const INVOICE_EDITABLE = {
+  number: (v) => clean(v, 40) || undefined,
+  status: (v) => (INVOICE_STATUSES.includes(v) ? v : undefined),
+  issue_date: (v) => (v === '' || v === null ? null : dateOrNull(v) || undefined),
+  due_text: (v) => clean(v, 80),
+  from_text: (v) => clean(v, 1000),
+  bill_to: (v) => clean(v, 1000),
+  items: (v) => cleanItems(v),
+  discount_cents: (v) => { const c = moneyToCents(v); return c === undefined ? undefined : c || 0; },
+  tax_percent: (v) => { if (v === '' || v === null) return 0; const n = Number(String(v).replace(/%/g, '')); return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 1000) / 1000 : undefined; },
+  paid_cents: (v) => { const c = moneyToCents(v); return c === undefined ? undefined : c || 0; },
+  notes: (v) => clean(v, 4000),
+};
+const INVOICE_LABELS = { number: 'Invoice number', status: 'Status', issue_date: 'Invoice date', due_text: 'Due',
+  from_text: 'From', bill_to: 'Bill to', items: 'Line items', discount_cents: 'Discount', tax_percent: 'Tax %',
+  paid_cents: 'Amount paid', notes: 'Notes' };
+function readInvoiceEdits(body) {
+  const out = {}; const bad = [];
+  for (const [k, fn] of Object.entries(INVOICE_EDITABLE)) {
+    if (Object.prototype.hasOwnProperty.call(body, k)) {
+      const v = fn(body[k]);
+      if (v === undefined) bad.push(INVOICE_LABELS[k]); else out[k] = v;
+    }
+  }
+  return { out, bad };
+}
+const INVOICE_COLS = `i.*, o.customer_name AS order_customer, o.paid_cents AS order_paid_cents`;
+
+app.get('/api/admin/business', requireAdmin, wrap(async (req, res) => {
+  res.json({ business: await getBusiness() });
+}));
+app.put('/api/admin/business', requireAdmin, adminJson, wrap(async (req, res) => {
+  const b = req.body || {};
+  const value = {
+    name: clean(b.name, 120) || DEFAULT_BUSINESS.name,
+    address: clean(b.address, 400), phone: clean(b.phone, 40), email: clean(b.email, 200),
+    website: clean(b.website, 200), notes: clean(b.notes, 2000),
+  };
+  await pool.query(`INSERT INTO settings (key, value) VALUES ('business', $1)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(value)]);
+  res.json({ ok: true, business: value });
+}));
+
+app.get('/api/admin/invoices', requireAdmin, wrap(async (req, res) => {
+  const where = []; const args = [];
+  const status = clean(req.query.status, 20);
+  if (status && INVOICE_STATUSES.includes(status)) { args.push(status); where.push(`i.status = $${args.length}`); }
+  const orderId = intOrNull(req.query.order);
+  if (orderId) { args.push(orderId); where.push(`i.order_id = $${args.length}`); }
+  const q = clean(req.query.q, 100);
+  if (q) { args.push(`%${q}%`); where.push(`(i.number ILIKE $${args.length} OR i.bill_to ILIKE $${args.length} OR o.customer_name ILIKE $${args.length})`); }
+  const { rows } = await pool.query(`SELECT ${INVOICE_COLS} FROM invoices i LEFT JOIN orders o ON o.id = i.order_id
+    ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY i.created_at DESC LIMIT 500`, args);
+  const { rows: counts } = await pool.query(`SELECT status, count(*)::int AS n FROM invoices GROUP BY status`);
+  res.json({ invoices: rows.map(shapeInvoice), counts: Object.fromEntries(counts.map((r) => [r.status, r.n])) });
+}));
+
+app.get('/api/admin/invoices/:id', requireAdmin, wrap(async (req, res) => {
+  const { rows } = await pool.query(`SELECT ${INVOICE_COLS} FROM invoices i LEFT JOIN orders o ON o.id = i.order_id WHERE i.id = $1`,
+    [intOrNull(req.params.id)]);
+  if (!rows.length) return res.status(404).json({ error: 'That invoice no longer exists.' });
+  res.json({ invoice: shapeInvoice(rows[0]) });
+}));
+
+// Create an invoice, either filled in from an order (orderId) or blank.
+app.post('/api/admin/invoices', requireAdmin, adminJson, wrap(async (req, res) => {
+  const body = req.body || {};
+  const orderId = intOrNull(body.orderId);
+  const issue = dateOrNull(body.issueDate);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const biz = await getBusiness(client);
+    let order = null;
+    if (orderId) {
+      const { rows } = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+      if (!rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'That order no longer exists.' }); }
+      order = rows[0];
+    }
+    let items = [{ description: '', qty: 1, unit_cents: 0 }];
+    let billTo = '';
+    if (order) {
+      billTo = [order.customer_name, order.organization, order.email, order.phone].filter(Boolean).join('\n');
+      const qty = order.quantity || 0;
+      const price = order.price_cents;
+      const details = [order.ball_color && `${order.ball_color} balls`, order.logo_choice].filter(Boolean).join(', ');
+      const desc = `Custom printed golf balls${details ? ` (${details})` : ''}${order.occasion ? ` – ${order.occasion}` : ''}`;
+      if (qty > 0 && price !== null && price % qty === 0) items = [{ description: desc, qty, unit_cents: price / qty }];
+      else if (qty > 0 && price !== null) items = [{ description: `${desc} – ${qty} balls`, qty: 1, unit_cents: price }];
+      else if (qty > 0) items = [{ description: desc, qty, unit_cents: 0 }];
+      else items = [{ description: desc, qty: 1, unit_cents: price || 0 }];
+    }
+    const { rows } = await client.query(
+      `INSERT INTO invoices (order_id, issue_date, due_text, from_text, bill_to, items, paid_cents, notes)
+       VALUES ($1, COALESCE($2::date, current_date), 'Due on receipt', $3, $4, $5, $6, $7) RETURNING id`,
+      [order ? order.id : null, issue, businessFromText(biz), billTo, JSON.stringify(items), order ? order.paid_cents : 0, biz.notes]);
+    const id = rows[0].id;
+    // Use INV-<1000+id>; if that number was typed onto another invoice by hand, add a letter.
+    let number = invoiceNo(id);
+    for (const suffix of ['', '-B', '-C', '-D', '-E']) {
+      const { rows: dup } = await client.query('SELECT 1 FROM invoices WHERE number = $1', [invoiceNo(id) + suffix]);
+      if (!dup.length) { number = invoiceNo(id) + suffix; break; }
+    }
+    await client.query('UPDATE invoices SET number = $1 WHERE id = $2', [number, id]);
+    if (order) await logEvent(client, order.id, 'edit', `Invoice ${number} created`);
+    await client.query('COMMIT');
+    res.status(201).json({ ok: true, id, number });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error(err);
+    res.status(500).json({ error: 'Could not create the invoice. Try again.' });
+  } finally { client.release(); }
+}));
+
+app.patch('/api/admin/invoices/:id', requireAdmin, adminJson, wrap(async (req, res) => {
+  const id = intOrNull(req.params.id);
+  const { out, bad } = readInvoiceEdits(req.body || {});
+  if (bad.length) return res.status(400).json({ error: `Check these fields: ${bad.join(', ')}.` });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: cur } = await client.query('SELECT * FROM invoices WHERE id = $1 FOR UPDATE', [id]);
+    if (!cur.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'That invoice no longer exists.' }); }
+    const before = cur[0];
+    if (out.number && out.number !== before.number) {
+      const { rows: dup } = await client.query('SELECT 1 FROM invoices WHERE number = $1 AND id <> $2', [out.number, id]);
+      if (dup.length) { await client.query('ROLLBACK'); return res.status(400).json({ error: `Invoice number ${out.number} is already used.` }); }
+    }
+    const sets = []; const vals = [];
+    for (const [k, v] of Object.entries(out)) {
+      vals.push(k === 'items' ? JSON.stringify(v) : v); sets.push(`${k} = $${vals.length}`);
+    }
+    if (sets.length) {
+      vals.push(id);
+      await client.query(`UPDATE invoices SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length}`, vals);
+    }
+    if (before.order_id && out.status && out.status !== before.status) {
+      await logEvent(client, before.order_id, 'edit',
+        `Invoice ${out.number || before.number}: ${INVOICE_STATUS_NAMES[before.status]} → ${INVOICE_STATUS_NAMES[out.status]}`);
+    }
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error(err);
+    res.status(500).json({ error: 'Could not save the invoice. Try again.' });
+  } finally { client.release(); }
+}));
+
+app.delete('/api/admin/invoices/:id', requireAdmin, wrap(async (req, res) => {
+  const id = intOrNull(req.params.id);
+  const { rows } = await pool.query('DELETE FROM invoices WHERE id = $1 RETURNING order_id, number', [id]);
+  if (!rows.length) return res.status(404).json({ error: 'That invoice no longer exists.' });
+  if (rows[0].order_id) await logEvent(pool, rows[0].order_id, 'edit', `Invoice ${rows[0].number} deleted`);
+  res.json({ ok: true });
+}));
+
 app.get('/api/admin/export.csv', requireAdmin, wrap(async (req, res) => {
   const { rows } = await pool.query(`SELECT ${LIST_COLS}, design_notes, internal_notes FROM orders ORDER BY created_at DESC`);
   const head = ['Order', 'Placed', 'Source', 'Status', 'Customer', 'Email', 'Phone', 'Team / business', 'Occasion', 'Quantity',
