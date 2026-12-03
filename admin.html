@@ -77,7 +77,7 @@ header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--gr
 main{max-width:1280px;margin:0 auto;padding:20px 20px 60px;display:grid;gap:20px}
 
 /* KPIs */
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .kpi{padding:16px 18px;display:grid;gap:6px}
 .kpi+.kpi{border-left:1px solid var(--line)}
 .kpi .v{font:800 34px/1 var(--display)}
@@ -160,6 +160,11 @@ td.r,th.r{text-align:right}
 .money .v{font:800 24px/1.1 var(--display)}
 .money .owed .v{color:var(--danger)}
 .money .clear .v{color:var(--fairway-deep)}
+.money .loss .v{color:var(--danger)}
+.money .gain .v{color:var(--fairway-deep)}
+.money .s{font-size:12px;color:var(--muted)}
+.subhead{margin:14px 0 6px}
+.r.loss{color:var(--danger)}
 .payrow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
 @media (max-width:560px){.payrow{grid-template-columns:1fr 1fr}.payrow .btn{grid-column:1/-1;justify-content:center}}
 .timeline{list-style:none;margin:0;padding:0;display:grid;gap:0}
@@ -206,6 +211,7 @@ td.r,th.r{text-align:right}
       <div class="kpi"><span class="label">Open orders</span><span class="v num" id="k-open">–</span><span class="s" id="k-balls">Not yet delivered</span></div>
       <div class="kpi" id="k-due"><span class="label">Due in 7 days</span><span class="v num">–</span><span class="s">By customer’s need-by date</span></div>
       <div class="kpi"><span class="label">Balance owed</span><span class="v num" id="k-owed">–</span><span class="s" id="k-booked">Across all priced orders</span></div>
+      <div class="kpi"><span class="label">Profit</span><span class="v num" id="k-profit">–</span><span class="s" id="k-margin">Customer price minus material cost</span></div>
       <div class="kpi"><span class="label">Collected this month</span><span class="v num" id="k-month">–</span><span class="s" id="k-all">Payments you recorded</span></div>
     </section>
 
@@ -221,7 +227,7 @@ td.r,th.r{text-align:right}
       <table>
         <thead><tr>
           <th class="label">Order</th><th class="label">Placed</th><th class="label">Customer</th><th class="label r">Qty</th>
-          <th class="label">Need by</th><th class="label">Status</th><th class="label r">Total</th><th class="label r">Balance</th>
+          <th class="label">Need by</th><th class="label">Status</th><th class="label r">Total</th><th class="label r">Profit</th><th class="label r">Balance</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
@@ -278,9 +284,18 @@ td.r,th.r{text-align:right}
     <section class="card">
       <h3>Money</h3>
       <div class="grid2">
-        <div class="f"><label class="label" for="o-unit">Unit cost ($ per ball)</label><input id="o-unit" data-k="unit_cost_cents" inputmode="decimal" placeholder="e.g. 2.50"></div>
-        <div class="f"><label class="label" for="o-price">Total quote ($)</label><input id="o-price" data-k="price_cents" inputmode="decimal" placeholder="e.g. 240.00"><small class="label" id="quoteHint" hidden></small></div>
+        <div class="f"><label class="label" for="o-price">Customer pays – quote ($)</label><input id="o-price" data-k="price_cents" inputmode="decimal" placeholder="e.g. 240.00"></div>
         <div class="f"><label class="label" for="o-method">Usual payment method</label><input id="o-method" data-k="payment_method" maxlength="60" list="methods" placeholder="Cash, Venmo, check…"><datalist id="methods"><option>Cash</option><option>Check</option><option>Venmo</option><option>Cash App</option><option>PayPal</option><option>Zelle</option><option>Card</option></datalist></div>
+      </div>
+      <div class="label subhead">Your costs</div>
+      <div class="grid2">
+        <div class="f"><label class="label" for="o-unit">Your cost per ball ($)</label><input id="o-unit" data-k="unit_cost_cents" inputmode="decimal" placeholder="e.g. 1.10"></div>
+        <div class="f"><label class="label" for="o-mat">Material cost – total ($)</label><input id="o-mat" data-k="material_cost_cents" inputmode="decimal" placeholder="e.g. 85.00"><small class="label" id="matHint" hidden></small></div>
+      </div>
+      <div class="money" id="profitRow" style="margin-top:10px">
+        <div><span class="label">Customer pays</span><div class="v num" id="p-rev">–</div></div>
+        <div><span class="label">Material cost</span><div class="v num" id="p-cost">–</div></div>
+        <div id="p-box"><span class="label">You make</span><div class="v num" id="p-profit">–</div><span class="s" id="p-margin"></span></div>
       </div>
       <div class="money" id="moneyRow" hidden>
         <div><span class="label">Total quote</span><div class="v num" id="m-total">–</div></div>
@@ -398,6 +413,10 @@ async function loadStats(){
   $('k-owed').textContent = moneyShort(s.outstandingCents);
   $('k-booked').textContent = moneyShort(s.bookedCents) + ' booked · ' + moneyShort(s.collectedCents) + ' collected';
   $('k-month').textContent = moneyShort(s.collectedThisMonthCents);
+  $('k-profit').textContent = s.costedOrders ? (s.profitCents < 0 ? '−' : '') + moneyShort(Math.abs(s.profitCents)) : '–';
+  $('k-margin').textContent = s.costedOrders
+    ? Math.round(100 * s.profitCents / Math.max(1, s.profitRevenueCents)) + '% margin · ' + s.costedOrders + (s.costedOrders === 1 ? ' order' : ' orders') + ' with costs'
+    : 'Add material costs to orders to see profit';
   $('k-balls').textContent = s.ballsTotal.toLocaleString() + ' balls ordered in all';
   $('k-all').textContent = s.allOrders + (s.allOrders === 1 ? ' order' : ' orders') + ' all time';
   const counts = Object.assign({}, s.counts, { open: s.openOrders, all: s.allOrders });
@@ -433,6 +452,8 @@ function renderRows(){
       el('td',{class:'num'}, need || el('span',{class:'src',text:'—'})),
       el('td',{}, pill(o.status)),
       el('td',{class:'r num',text: o.price_cents === null ? 'Not priced' : money(o.price_cents)}),
+      (() => { const p = profitOf(o.price_cents, o.material_cost_cents);
+        return el('td',{class:'r num' + (p !== null && p < 0 ? ' loss' : ''), text: p === null ? '—' : (p < 0 ? '−' : '') + money(Math.abs(p))}); })(),
       el('td',{class:'r num'}, bal === null ? '—' : bal === 0 ? el('span',{class:'src',text:'Paid'}) : el('b',{text:money(bal)}))
     );
     tr.addEventListener('click', () => openOrder(o.id));
@@ -444,12 +465,13 @@ function renderRows(){
 // ---------- drawer ----------
 const FIELDS = [...document.querySelectorAll('#dBody [data-k]')];
 function setFields(o){
-  if ($('quoteHint')) $('quoteHint').hidden = true;
+  if ($('matHint')) $('matHint').hidden = true;
   for (const f of FIELDS) {
     const k = f.dataset.k; let v = o[k];
-    if (k === 'price_cents' || k === 'unit_cost_cents') v = v === null || v === undefined ? '' : (v/100).toFixed(2);
+    if (k === 'price_cents' || k === 'unit_cost_cents' || k === 'material_cost_cents') v = v === null || v === undefined ? '' : (v/100).toFixed(2);
     f.value = v === null || v === undefined ? '' : v;
   }
+  renderProfit();
 }
 function buildPipeline(current){
   const box = $('pipeline'); box.textContent = '';
@@ -462,20 +484,37 @@ function buildPipeline(current){
 function markDirty(){ $('dMsg').textContent = 'Unsaved changes'; }
 FIELDS.forEach(f => f.addEventListener('input', markDirty));
 
-// Total quote = quantity x unit cost. Filled in when either one changes;
-// you can still type a different total (e.g. to add a setup fee).
+// Material cost = quantity x your cost per ball. Filled in when either one changes;
+// you can still type a different material cost (e.g. to add ink or shipping).
 function dollars(v){ const n = Number(String(v).replace(/[$,\s]/g,'')); return v.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : null; }
-function updateQuote(){
-  const qty = dollars($('o-qty').value), unit = dollars($('o-unit').value);
-  const hint = $('quoteHint');
-  if (qty === null || unit === null) { hint.hidden = true; return; }
-  const totalCents = Math.round(qty * Math.round(unit * 100));
-  $('o-price').value = (totalCents / 100).toFixed(2);
-  hint.textContent = qty + ' × ' + money(Math.round(unit * 100)) + ' = ' + money(totalCents);
-  hint.hidden = false;
+function profitOf(priceCents, costCents){
+  return priceCents === null || priceCents === undefined || costCents === null || costCents === undefined ? null : priceCents - costCents;
 }
-$('o-qty').addEventListener('input', updateQuote);
-$('o-unit').addEventListener('input', updateQuote);
+function updateMaterial(){
+  const qty = dollars($('o-qty').value), unit = dollars($('o-unit').value);
+  const hint = $('matHint');
+  if (qty === null || unit === null) { hint.hidden = true; renderProfit(); return; }
+  const totalCents = Math.round(qty * Math.round(unit * 100));
+  $('o-mat').value = (totalCents / 100).toFixed(2);
+  hint.textContent = qty + ' balls × ' + money(Math.round(unit * 100)) + ' = ' + money(totalCents);
+  hint.hidden = false;
+  renderProfit();
+}
+// Live profit box, from what's typed in the form right now.
+function renderProfit(){
+  const p = dollars($('o-price').value), c = dollars($('o-mat').value);
+  const pc = p === null ? null : Math.round(p * 100), cc = c === null ? null : Math.round(c * 100);
+  $('p-rev').textContent = pc === null ? 'Not priced' : money(pc);
+  $('p-cost').textContent = cc === null ? 'Not entered' : money(cc);
+  const profit = profitOf(pc, cc);
+  $('p-profit').textContent = profit === null ? '—' : (profit < 0 ? '−' : '') + money(Math.abs(profit));
+  $('p-margin').textContent = profit === null ? 'Needs both amounts' : pc > 0 ? Math.round(100 * profit / pc) + '% of the price' : '';
+  $('p-box').className = profit === null ? '' : profit < 0 ? 'loss' : 'gain';
+}
+$('o-qty').addEventListener('input', updateMaterial);
+$('o-unit').addEventListener('input', updateMaterial);
+$('o-price').addEventListener('input', renderProfit);
+$('o-mat').addEventListener('input', renderProfit);
 
 function openDrawer(){ $('scrim').hidden = false; $('drawer').hidden = false; document.body.style.overflow='hidden'; }
 function closeDrawer(silent){
@@ -556,7 +595,7 @@ function collect(){
   const o = state.current || {};
   for (const f of FIELDS) {
     const k = f.dataset.k; let cur = o[k];
-    if (k === 'price_cents' || k === 'unit_cost_cents') cur = cur === null || cur === undefined ? '' : (cur/100).toFixed(2);
+    if (k === 'price_cents' || k === 'unit_cost_cents' || k === 'material_cost_cents') cur = cur === null || cur === undefined ? '' : (cur/100).toFixed(2);
     const v = f.value.trim();
     if (!o.id || String(cur ?? '') !== v) body[k] = v;
   }

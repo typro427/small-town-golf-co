@@ -53,6 +53,7 @@ async function migrate() {
       text      TEXT NOT NULL
     );
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS unit_cost_cents INTEGER;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS material_cost_cents INTEGER;
     CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
     CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at DESC);
     CREATE INDEX IF NOT EXISTS order_events_order_idx ON order_events(order_id, at);
