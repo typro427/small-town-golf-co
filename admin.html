@@ -278,11 +278,12 @@ td.r,th.r{text-align:right}
     <section class="card">
       <h3>Money</h3>
       <div class="grid2">
-        <div class="f"><label class="label" for="o-price">Order total ($)</label><input id="o-price" data-k="price_cents" inputmode="decimal" placeholder="e.g. 240.00"></div>
+        <div class="f"><label class="label" for="o-unit">Unit cost ($ per ball)</label><input id="o-unit" data-k="unit_cost_cents" inputmode="decimal" placeholder="e.g. 2.50"></div>
+        <div class="f"><label class="label" for="o-price">Total quote ($)</label><input id="o-price" data-k="price_cents" inputmode="decimal" placeholder="e.g. 240.00"><small class="label" id="quoteHint" hidden></small></div>
         <div class="f"><label class="label" for="o-method">Usual payment method</label><input id="o-method" data-k="payment_method" maxlength="60" list="methods" placeholder="Cash, Venmo, check…"><datalist id="methods"><option>Cash</option><option>Check</option><option>Venmo</option><option>Cash App</option><option>PayPal</option><option>Zelle</option><option>Card</option></datalist></div>
       </div>
       <div class="money" id="moneyRow" hidden>
-        <div><span class="label">Total</span><div class="v num" id="m-total">–</div></div>
+        <div><span class="label">Total quote</span><div class="v num" id="m-total">–</div></div>
         <div><span class="label">Paid</span><div class="v num" id="m-paid">–</div></div>
         <div id="m-balbox"><span class="label">Balance</span><div class="v num" id="m-bal">–</div></div>
       </div>
@@ -443,9 +444,10 @@ function renderRows(){
 // ---------- drawer ----------
 const FIELDS = [...document.querySelectorAll('#dBody [data-k]')];
 function setFields(o){
+  if ($('quoteHint')) $('quoteHint').hidden = true;
   for (const f of FIELDS) {
     const k = f.dataset.k; let v = o[k];
-    if (k === 'price_cents') v = v === null || v === undefined ? '' : (v/100).toFixed(2);
+    if (k === 'price_cents' || k === 'unit_cost_cents') v = v === null || v === undefined ? '' : (v/100).toFixed(2);
     f.value = v === null || v === undefined ? '' : v;
   }
 }
@@ -459,6 +461,21 @@ function buildPipeline(current){
 }
 function markDirty(){ $('dMsg').textContent = 'Unsaved changes'; }
 FIELDS.forEach(f => f.addEventListener('input', markDirty));
+
+// Total quote = quantity x unit cost. Filled in when either one changes;
+// you can still type a different total (e.g. to add a setup fee).
+function dollars(v){ const n = Number(String(v).replace(/[$,\s]/g,'')); return v.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : null; }
+function updateQuote(){
+  const qty = dollars($('o-qty').value), unit = dollars($('o-unit').value);
+  const hint = $('quoteHint');
+  if (qty === null || unit === null) { hint.hidden = true; return; }
+  const totalCents = Math.round(qty * Math.round(unit * 100));
+  $('o-price').value = (totalCents / 100).toFixed(2);
+  hint.textContent = qty + ' × ' + money(Math.round(unit * 100)) + ' = ' + money(totalCents);
+  hint.hidden = false;
+}
+$('o-qty').addEventListener('input', updateQuote);
+$('o-unit').addEventListener('input', updateQuote);
 
 function openDrawer(){ $('scrim').hidden = false; $('drawer').hidden = false; document.body.style.overflow='hidden'; }
 function closeDrawer(silent){
@@ -539,7 +556,7 @@ function collect(){
   const o = state.current || {};
   for (const f of FIELDS) {
     const k = f.dataset.k; let cur = o[k];
-    if (k === 'price_cents') cur = cur === null || cur === undefined ? '' : (cur/100).toFixed(2);
+    if (k === 'price_cents' || k === 'unit_cost_cents') cur = cur === null || cur === undefined ? '' : (cur/100).toFixed(2);
     const v = f.value.trim();
     if (!o.id || String(cur ?? '') !== v) body[k] = v;
   }

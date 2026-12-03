@@ -250,7 +250,7 @@ app.get('/api/admin/me', (req, res) => {
 
 // ---------- admin: orders ----------
 const LIST_COLS = `id, created_at, updated_at, source, status, customer_name, email, phone, organization, occasion,
-  quantity, ball_color, need_by, logo_choice, price_cents, paid_cents, payment_method,
+  quantity, ball_color, need_by, logo_choice, unit_cost_cents, price_cents, paid_cents, payment_method,
   (logo_image IS NOT NULL) AS has_logo, (preview_image IS NOT NULL) AS has_preview`;
 
 function shapeOrder(r) {
@@ -364,6 +364,7 @@ const EDITABLE = {
   need_by: (v) => (v === '' || v === null ? null : dateOrNull(v) || undefined),
   logo_choice: (v) => clean(v, 80),
   design_notes: (v) => clean(v, 4000),
+  unit_cost_cents: (v) => moneyToCents(v),
   price_cents: (v) => moneyToCents(v),
   payment_method: (v) => clean(v, 60),
   internal_notes: (v) => clean(v, 8000),
@@ -371,7 +372,7 @@ const EDITABLE = {
 const LABELS = {
   status: 'Status', customer_name: 'Name', email: 'Email', phone: 'Phone', organization: 'Team / business',
   occasion: 'Occasion', quantity: 'Quantity', ball_color: 'Ball color', need_by: 'Need by', logo_choice: 'Logo',
-  design_notes: 'Design details', price_cents: 'Price', payment_method: 'Payment method', internal_notes: 'Internal notes',
+  design_notes: 'Design details', unit_cost_cents: 'Unit cost', price_cents: 'Total quote', payment_method: 'Payment method', internal_notes: 'Internal notes',
 };
 const STATUS_NAMES = {
   new: 'New', quoted: 'Quoted', approved: 'Approved', in_production: 'In production', ready: 'Ready',
@@ -439,7 +440,7 @@ app.patch('/api/admin/orders/:id', requireAdmin, adminJson, wrap(async (req, res
       if ((old ?? '') === (v ?? '')) continue;
       vals.push(v); sets.push(`${k} = $${vals.length}`);
       if (k === 'status') changes.push(`Status: ${STATUS_NAMES[before.status] || before.status} → ${STATUS_NAMES[v]}`);
-      else if (k === 'price_cents') changes.push(`Price: ${fmtMoney(before.price_cents)} → ${fmtMoney(v)}`);
+      else if (k === 'price_cents' || k === 'unit_cost_cents') changes.push(`${LABELS[k]}: ${fmtMoney(before[k])} → ${fmtMoney(v)}`);
       else if (k === 'internal_notes' || k === 'design_notes') changes.push(`${LABELS[k]} updated`);
       else changes.push(`${LABELS[k]}: ${old || '—'} → ${v || '—'}`);
     }
@@ -488,7 +489,7 @@ app.delete('/api/admin/orders/:id', requireAdmin, wrap(async (req, res) => {
 app.get('/api/admin/export.csv', requireAdmin, wrap(async (req, res) => {
   const { rows } = await pool.query(`SELECT ${LIST_COLS}, design_notes, internal_notes FROM orders ORDER BY created_at DESC`);
   const head = ['Order', 'Placed', 'Source', 'Status', 'Customer', 'Email', 'Phone', 'Team / business', 'Occasion', 'Quantity',
-    'Ball color', 'Need by', 'Logo', 'Price', 'Paid', 'Balance', 'Payment method', 'Design details', 'Internal notes'];
+    'Ball color', 'Need by', 'Logo', 'Unit cost', 'Total quote', 'Paid', 'Balance', 'Payment method', 'Design details', 'Internal notes'];
   const esc = (v) => {
     let s = v === null || v === undefined ? '' : String(v);
     if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // stop spreadsheet formula injection
@@ -500,7 +501,7 @@ app.get('/api/admin/export.csv', requireAdmin, wrap(async (req, res) => {
     lines.push([
       orderNo(r.id), new Date(r.created_at).toISOString().slice(0, 10), r.source, STATUS_NAMES[r.status] || r.status,
       r.customer_name, r.email, r.phone, r.organization, r.occasion, r.quantity, r.ball_color, r.need_by || '',
-      r.logo_choice, money(r.price_cents), money(r.paid_cents),
+      r.logo_choice, money(r.unit_cost_cents), money(r.price_cents), money(r.paid_cents),
       r.price_cents === null ? '' : money(Math.max(0, r.price_cents - r.paid_cents)),
       r.payment_method, r.design_notes, r.internal_notes,
     ].map(esc).join(','));
