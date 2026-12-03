@@ -225,7 +225,11 @@ td.r,th.r{text-align:right}
 .p-meta td{padding:5px 0;border:0;text-align:right;width:150px}
 .p-meta .ed{text-align:right}
 .p-lbl{font:700 12px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:#6a786d;margin-bottom:8px}
-.p-bill{margin:36px 0 26px;max-width:340px}
+.p-bill{margin:36px 0 22px;max-width:340px}
+.p-design{margin:0 0 24px;display:flex;gap:18px;align-items:flex-start}
+.p-design .pic{flex:none;width:130px;height:130px;border:1px solid #e3e9df;border-radius:8px;display:grid;place-items:center;overflow:hidden;background:#fafcf8}
+.p-design .pic img{max-width:100%;max-height:100%;object-fit:contain}
+.p-design .txt{flex:1;min-width:0}
 .p-items{width:100%;border-collapse:collapse}
 .p-items th{font:700 12px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:#fff;background:#17391F;padding:10px;text-align:left;border:0}
 .p-items th.r,.p-items td.r{text-align:right}
@@ -269,7 +273,7 @@ td.r,th.r{text-align:right}
   .paper .ed{border-color:transparent!important;background:transparent!important}
   .paper .ed::placeholder{color:transparent}
   .paper input[type=date]::-webkit-calendar-picker-indicator{display:none}
-  .zero{display:none}
+  .zero{display:none!important}
   .p-items th,.p-totals .due th,.p-totals .due td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
@@ -469,6 +473,8 @@ td.r,th.r{text-align:right}
     <button class="btn ghost" type="button" id="invBack">← Back</button>
     <span class="ttl" id="invBarTitle">Invoice</span>
     <select id="invStatus" aria-label="Invoice status"><option value="draft">Draft</option><option value="sent">Sent</option><option value="paid">Paid</option><option value="void">Void</option></select>
+    <button class="btn ghost" type="button" id="invCopy" title="Pull the order's latest customer, ball line, design, need-by date and payments into this invoice">Copy from order</button>
+    <select id="invPicture" aria-label="Picture on the invoice"><option value="none">No picture</option><option value="preview">Ball preview</option><option value="logo">Customer logo</option></select>
     <span class="msg" id="invMsg" role="status"></span>
     <span class="inv-hint" id="invPaidHint" hidden>The order shows <b id="invPaidAmt"></b> paid <button type="button" id="invSyncPaid">Use that</button></span>
     <button class="btn ghost" type="button" id="invDelete">Delete</button>
@@ -496,11 +502,16 @@ td.r,th.r{text-align:right}
             <tr><th>Invoice #</th><td><input id="i-number" class="ed" maxlength="40" aria-label="Invoice number"></td></tr>
             <tr><th>Date</th><td><input id="i-date" class="ed" type="date" aria-label="Invoice date"></td></tr>
             <tr><th>Due</th><td><input id="i-due" class="ed" maxlength="80" aria-label="Due" placeholder="Due on receipt"></td></tr>
+            <tr id="r-needby"><th>Needed by</th><td><input id="i-needby" class="ed" type="date" aria-label="Needed by"></td></tr>
             <tr id="i-orderrow"><th>Order</th><td id="i-order"></td></tr>
           </table>
         </div>
       </header>
       <section class="p-bill"><div class="p-lbl">Bill to</div><textarea id="i-billto" class="ed" rows="3" maxlength="1000" aria-label="Bill to" placeholder="Customer name, team or business, email"></textarea></section>
+      <section class="p-design" id="p-design">
+        <div class="pic" id="i-picbox" hidden><img id="i-pic" alt="Design"></div>
+        <div class="txt"><div class="p-lbl">Design</div><textarea id="i-design" class="ed" rows="2" maxlength="4000" aria-label="Design details" placeholder="Design details (leave blank to hide on the printout)"></textarea></div>
+      </section>
       <table class="p-items">
         <thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Amount</th><th class="noprint"><span class="label" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Remove</span></th></tr></thead>
         <tbody id="i-items"></tbody>
@@ -957,6 +968,8 @@ function recalc(){
   const total = sub - d + tax;
   $('t-sub').textContent = money(sub); $('t-tax').textContent = money(tax);
   $('t-total').textContent = money(total); $('t-bal').textContent = money(Math.max(0, total - (paid || 0)));
+  $('r-needby').classList.toggle('zero', !$('i-needby').value);
+  $('p-design').classList.toggle('zero', !$('i-design').value.trim() && $('i-picbox').hidden);
   $('r-disc').classList.toggle('zero', !disc); $('r-tax').classList.toggle('zero', !taxP || taxBad); $('r-paid').classList.toggle('zero', !paid);
 }
 function invChanged(){ inv.dirty = true; $('invMsg').textContent = 'Unsaved changes'; recalc(); }
@@ -969,6 +982,13 @@ function fillInvoice(i){
   $('i-date').value = i.issue_date || ''; $('i-due').value = i.due_text || '';
   $('i-order').textContent = i.order_no || ''; $('i-orderrow').hidden = !i.order_no;
   $('i-billto').value = i.bill_to || ''; $('i-notes').value = i.notes || '';
+  $('i-design').value = i.design_text || ''; $('i-needby').value = i.needed_by || '';
+  const linked = !!i.order_id;
+  $('invCopy').hidden = !linked; $('invPicture').hidden = !linked;
+  $('invPicture').querySelector('[value=logo]').disabled = !i.order_has_logo;
+  $('invPicture').querySelector('[value=preview]').disabled = !i.order_has_preview;
+  $('invPicture').value = i.picture || 'none';
+  setPicture();
   $('i-discount').value = i.discount_cents ? centsToField(i.discount_cents) : '';
   $('i-tax').value = i.tax_percent ? String(i.tax_percent) : '';
   $('i-paid').value = i.paid_cents ? centsToField(i.paid_cents) : '';
@@ -1011,7 +1031,9 @@ async function saveInvoice(){
     number: $('i-number').value, status: $('invStatus').value, issue_date: $('i-date').value, due_text: $('i-due').value,
     from_text: $('i-from').value, bill_to: $('i-billto').value, items: readItems(),
     discount_cents: $('i-discount').value, tax_percent: $('i-tax').value, paid_cents: $('i-paid').value, notes: $('i-notes').value,
+    design_text: $('i-design').value, needed_by: $('i-needby').value,
   };
+  if (i.order_id) body.picture = $('invPicture').value;
   $('invSave').disabled = true;
   try {
     await api('/api/admin/invoices/' + i.id, { method:'PATCH', body });
@@ -1021,7 +1043,7 @@ async function saveInvoice(){
   } catch (err) { $('invMsg').textContent = err.message; return false; }
   finally { $('invSave').disabled = false; }
 }
-for (const id of ['i-from','i-number','i-date','i-due','i-billto','i-notes','i-discount','i-tax','i-paid']) {
+for (const id of ['i-from','i-number','i-date','i-due','i-needby','i-billto','i-design','i-notes','i-discount','i-tax','i-paid']) {
   $(id).addEventListener('input', () => { if ($(id).tagName === 'TEXTAREA') autoGrow($(id)); invChanged(); });
 }
 $('invStatus').addEventListener('change', () => {
@@ -1100,6 +1122,39 @@ $('bizSave').addEventListener('click', async () => {
   const body = {}; for (const k of BIZ) body[k] = $('biz-' + k).value;
   try { await api('/api/admin/business', { method:'PUT', body }); $('bizModal').hidden = true; toast('Business details saved'); }
   catch (err) { $('bizMsg').textContent = err.message; }
+});
+
+// --- picture + copy from order ---
+function setPicture(){
+  const i = inv.current; const v = $('invPicture').value;
+  const show = !!(i && i.order_id) && v !== 'none';
+  $('i-picbox').hidden = !show;
+  if (show) $('i-pic').src = '/api/admin/orders/' + i.order_id + '/' + (v === 'logo' ? 'logo' : 'preview') + '?t=' + Date.now();
+  else $('i-pic').removeAttribute('src');
+}
+$('invPicture').addEventListener('change', () => { setPicture(); invChanged(); });
+$('i-pic').addEventListener('error', () => { $('i-picbox').hidden = true; recalc(); });
+$('invCopy').addEventListener('click', async () => {
+  const i = inv.current; if (!i || !i.order_id) return;
+  try {
+    const { copy } = await api('/api/admin/orders/' + i.order_id + '/invoice-copy');
+    $('i-billto').value = copy.bill_to;
+    $('i-design').value = copy.design_text;
+    $('i-needby').value = copy.needed_by || '';
+    $('i-paid').value = copy.paid_cents ? centsToField(copy.paid_cents) : '';
+    // Replace the first line (the balls); keep any lines you added, like a setup fee.
+    const first = $('i-items').firstElementChild, fresh = itemRow(copy.item);
+    if (first) first.replaceWith(fresh); else $('i-items').append(fresh);
+    i.order_has_logo = copy.has_logo; i.order_has_preview = copy.has_preview; i.order_paid_cents = copy.paid_cents;
+    $('invPicture').querySelector('[value=logo]').disabled = !copy.has_logo;
+    $('invPicture').querySelector('[value=preview]').disabled = !copy.has_preview;
+    const cur = $('invPicture').value;
+    if ((cur === 'logo' && !copy.has_logo) || (cur === 'preview' && !copy.has_preview) || cur === 'none') $('invPicture').value = copy.picture;
+    setPicture(); $('invPaidHint').hidden = true;
+    document.querySelectorAll('#paper textarea').forEach(autoGrow);
+    invChanged();
+    $('invMsg').textContent = 'Copied from ' + i.order_no + ' – check it, then Save';
+  } catch (err) { $('invMsg').textContent = err.message; }
 });
 
 function openFromHash(){

@@ -72,6 +72,9 @@ async function migrate() {
       updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS invoices_order_idx ON invoices(order_id);
+    ALTER TABLE invoices ADD COLUMN IF NOT EXISTS design_text TEXT;
+    ALTER TABLE invoices ADD COLUMN IF NOT EXISTS needed_by DATE;
+    ALTER TABLE invoices ADD COLUMN IF NOT EXISTS picture TEXT NOT NULL DEFAULT 'none';
     CREATE TABLE IF NOT EXISTS settings (
       key    TEXT PRIMARY KEY,
       value  JSONB NOT NULL

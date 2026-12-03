@@ -544,6 +544,7 @@ function invoiceTotals(inv) {
 }
 function shapeInvoice(r) {
   return { ...r, tax_percent: Number(r.tax_percent) || 0, issue_date: r.issue_date ? toISODate(r.issue_date) : null,
+    needed_by: r.needed_by ? toISODate(r.needed_by) : null,
     order_no: r.order_id ? orderNo(r.order_id) : null, ...invoiceTotals(r) };
 }
 const INVOICE_EDITABLE = {
@@ -558,10 +559,13 @@ const INVOICE_EDITABLE = {
   tax_percent: (v) => { if (v === '' || v === null) return 0; const n = Number(String(v).replace(/%/g, '')); return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 1000) / 1000 : undefined; },
   paid_cents: (v) => { const c = moneyToCents(v); return c === undefined ? undefined : c || 0; },
   notes: (v) => clean(v, 4000),
+  design_text: (v) => clean(v, 4000),
+  needed_by: (v) => (v === '' || v === null ? null : dateOrNull(v) || undefined),
+  picture: (v) => (['none', 'logo', 'preview'].includes(v) ? v : undefined),
 };
 const INVOICE_LABELS = { number: 'Invoice number', status: 'Status', issue_date: 'Invoice date', due_text: 'Due',
   from_text: 'From', bill_to: 'Bill to', items: 'Line items', discount_cents: 'Discount', tax_percent: 'Tax %',
-  paid_cents: 'Amount paid', notes: 'Notes' };
+  paid_cents: 'Amount paid', notes: 'Notes', design_text: 'Design details', needed_by: 'Needed by', picture: 'Picture' };
 function readInvoiceEdits(body) {
   const out = {}; const bad = [];
   for (const [k, fn] of Object.entries(INVOICE_EDITABLE)) {
@@ -572,7 +576,37 @@ function readInvoiceEdits(body) {
   }
   return { out, bad };
 }
-const INVOICE_COLS = `i.*, o.customer_name AS order_customer, o.paid_cents AS order_paid_cents`;
+// What an invoice copies from an order. Used when creating one and by "Copy from order".
+function invoiceFromOrder(order) {
+  const qty = order.quantity || 0;
+  const price = order.price_cents;
+  const details = [order.ball_color && `${order.ball_color} balls`, order.logo_choice].filter(Boolean).join(', ');
+  const desc = `Custom printed golf balls${details ? ` (${details})` : ''}${order.occasion ? ` – ${order.occasion}` : ''}`;
+  let item;
+  if (qty > 0 && price !== null && price % qty === 0) item = { description: desc, qty, unit_cents: price / qty };
+  else if (qty > 0 && price !== null) item = { description: `${desc} – ${qty} balls`, qty: 1, unit_cents: price };
+  else if (qty > 0) item = { description: desc, qty, unit_cents: 0 };
+  else item = { description: desc, qty: 1, unit_cents: price || 0 };
+  return {
+    bill_to: [order.customer_name, order.organization, order.email, order.phone].filter(Boolean).join('\n'),
+    item,
+    design_text: order.design_notes || '',
+    needed_by: order.need_by ? toISODate(order.need_by) : null,
+    paid_cents: order.paid_cents || 0,
+    picture: order.preview_image ? 'preview' : order.logo_image ? 'logo' : 'none',
+    has_logo: !!order.logo_image,
+    has_preview: !!order.preview_image,
+  };
+}
+
+app.get('/api/admin/orders/:id/invoice-copy', requireAdmin, wrap(async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM orders WHERE id = $1', [intOrNull(req.params.id)]);
+  if (!rows.length) return res.status(404).json({ error: 'That order no longer exists.' });
+  res.json({ copy: invoiceFromOrder(rows[0]) });
+}));
+
+const INVOICE_COLS = `i.*, o.customer_name AS order_customer, o.paid_cents AS order_paid_cents,
+  (o.logo_image IS NOT NULL) AS order_has_logo, (o.preview_image IS NOT NULL) AS order_has_preview`;
 
 app.get('/api/admin/business', requireAdmin, wrap(async (req, res) => {
   res.json({ business: await getBusiness() });
@@ -625,23 +659,13 @@ app.post('/api/admin/invoices', requireAdmin, adminJson, wrap(async (req, res) =
       if (!rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'That order no longer exists.' }); }
       order = rows[0];
     }
-    let items = [{ description: '', qty: 1, unit_cents: 0 }];
-    let billTo = '';
-    if (order) {
-      billTo = [order.customer_name, order.organization, order.email, order.phone].filter(Boolean).join('\n');
-      const qty = order.quantity || 0;
-      const price = order.price_cents;
-      const details = [order.ball_color && `${order.ball_color} balls`, order.logo_choice].filter(Boolean).join(', ');
-      const desc = `Custom printed golf balls${details ? ` (${details})` : ''}${order.occasion ? ` – ${order.occasion}` : ''}`;
-      if (qty > 0 && price !== null && price % qty === 0) items = [{ description: desc, qty, unit_cents: price / qty }];
-      else if (qty > 0 && price !== null) items = [{ description: `${desc} – ${qty} balls`, qty: 1, unit_cents: price }];
-      else if (qty > 0) items = [{ description: desc, qty, unit_cents: 0 }];
-      else items = [{ description: desc, qty: 1, unit_cents: price || 0 }];
-    }
+    const d = order ? invoiceFromOrder(order) : null;
     const { rows } = await client.query(
-      `INSERT INTO invoices (order_id, issue_date, due_text, from_text, bill_to, items, paid_cents, notes)
-       VALUES ($1, COALESCE($2::date, current_date), 'Due on receipt', $3, $4, $5, $6, $7) RETURNING id`,
-      [order ? order.id : null, issue, businessFromText(biz), billTo, JSON.stringify(items), order ? order.paid_cents : 0, biz.notes]);
+      `INSERT INTO invoices (order_id, issue_date, due_text, from_text, bill_to, items, paid_cents, notes, design_text, needed_by, picture)
+       VALUES ($1, COALESCE($2::date, current_date), 'Due on receipt', $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+      [order ? order.id : null, issue, businessFromText(biz), d ? d.bill_to : '',
+        JSON.stringify(d ? [d.item] : [{ description: '', qty: 1, unit_cents: 0 }]), d ? d.paid_cents : 0, biz.notes,
+        d ? d.design_text : null, d ? d.needed_by : null, d ? d.picture : 'none']);
     const id = rows[0].id;
     // Use INV-<1000+id>; if that number was typed onto another invoice by hand, add a letter.
     let number = invoiceNo(id);
