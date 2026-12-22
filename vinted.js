@@ -41,6 +41,17 @@ function findConversationId(...sources) {
   return null;
 }
 
+// Balls in a listing title: "4 x 3 pack" / "4x 3-pack" = 12, "3-pack" / "12 balls" = that number, "dozen" = 12.
+function ballCount(item) {
+  const multi = item.match(/(\d{1,2})\s*x\s*(\d{1,3})\s*-?\s*(?:pack|pk)\b/i);
+  if (multi) return Number(multi[1]) * Number(multi[2]);
+  const pack = item.match(/(\d{1,3})\s*-?\s*(?:pack|pk|balls?)\b/i);
+  if (pack) return Number(pack[1]);
+  const dozens = item.match(/(\d{1,2})\s*dozen\b/i);
+  if (dozens) return Number(dozens[1]) * 12;
+  return /\bdozen\b/i.test(item) ? 12 : null;
+}
+
 function parseSale({ html, text, subject }) {
   const body = html ? htmlToText(html) : String(text || '');
   const all = `${subject || ''}\n${body}`;
@@ -54,10 +65,7 @@ function parseSale({ html, text, subject }) {
   if (!buyer || !item || !Number.isFinite(cents)) return null;
 
   const conversationId = findConversationId(html, text);
-  // "3-pack", "12 pack", "dozen" in the title gives the ball count; otherwise leave it blank.
-  const pack = item.match(/(\d{1,3})\s*-?\s*(?:pack|pk|balls?)\b/i);
-  const quantity = pack ? Number(pack[1]) : /\bdozen\b/i.test(item) ? 12 : null;
-  return { buyer, item, cents, conversationId, quantity };
+  return { buyer, item, cents, conversationId, quantity: ballCount(item) };
 }
 
 // Vinted's "<item> shipping label – use by <date>" email (PDF label attached).
@@ -73,9 +81,7 @@ function parseLabel({ html, text, subject }) {
   const tracking = grab('Tracking code').replace(/[^A-Za-z0-9]/g, '').slice(0, 60);
   const transactionId = grab('Transaction ID').replace(/[^0-9A-Za-z-]/g, '').slice(0, 60);
   if (!item || !tracking) return null;
-  const pack = item.match(/(\d{1,3})\s*-?\s*(?:pack|pk|balls?)\b/i);
-  const quantity = pack ? Number(pack[1]) : /\bdozen\b/i.test(item) ? 12 : null;
-  return { item, tracking, transactionId: transactionId || null, quantity };
+  return { item, tracking, transactionId: transactionId || null, quantity: ballCount(item) };
 }
 
-module.exports = { parseSale, parseLabel, htmlToText, findConversationId };
+module.exports = { parseSale, parseLabel, ballCount, htmlToText, findConversationId };

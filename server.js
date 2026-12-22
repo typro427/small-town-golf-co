@@ -263,6 +263,21 @@ app.post(
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // The shipping label may have arrived first and created a placeholder order; complete it instead.
+      const { rows: dupe } = await client.query(`SELECT id FROM orders WHERE external_id = $1`, [externalId]);
+      const { rows: shell } = dupe.length ? { rows: [] } : await client.query(
+        `SELECT id FROM orders WHERE source = 'vinted' AND customer_name = 'Vinted buyer' AND price_cents IS NULL
+           AND lower(design_notes) = lower($1) ORDER BY created_at LIMIT 1 FOR UPDATE`, [sale.item]);
+      if (shell.length) {
+        const id = shell[0].id;
+        await client.query(`UPDATE orders SET customer_name = $1, price_cents = $2, external_id = $3,
+            internal_notes = $4, updated_at = now() WHERE id = $5`,
+          [sale.buyer, sale.cents, externalId,
+            `Vinted buyer: ${sale.buyer}\nItem: ${sale.item}`, id]);
+        await logEvent(client, id, 'edit', `Buyer and price added from the Vinted sale email (${sale.buyer}, $${(sale.cents / 100).toFixed(2)})`);
+        await client.query('COMMIT');
+        return res.json({ ok: true, orderNo: orderNo(id), merged: true });
+      }
       const { rows } = await client.query(
         `INSERT INTO orders (source, status, customer_name, organization, design_notes, price_cents, payment_method, internal_notes, external_id, quantity, need_by,
            unit_cost_cents, material_cost_cents)
