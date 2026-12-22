@@ -228,7 +228,7 @@ app.post(
 // ---------- Vinted sales imported from email ----------
 // Hotmail forwards Vinted's "You sold an item" emails to CloudMailin, which posts them here as JSON.
 // The secret token in the URL is the only way in, so the address stays private.
-const { parseSale } = require('./vinted');
+const { parseSale, parseLabel } = require('./vinted');
 const VINTED_TOKEN = process.env.VINTED_INBOUND_TOKEN || '';
 function tokenMatches(input) {
   const a = crypto.createHash('sha256').update(String(input)).digest();
@@ -247,9 +247,12 @@ app.post(
     const b = req.body || {};
     const h = b.headers || {};
     const subject = h.subject || h.Subject || b.subject || '';
-    const sale = parseSale({ html: b.html || '', text: b.plain || b.text || '', subject });
-    // Answer 200 even when we skip, so the mail service does not keep retrying non-sale emails.
-    if (!sale) return res.json({ ok: true, skipped: 'Not a Vinted sale email' });
+    const mail = { html: b.html || '', text: b.plain || b.text || '', subject };
+    const label = parseLabel(mail);
+    if (label) return applyLabel(label, res);
+    const sale = parseSale(mail);
+    // Answer 200 even when we skip, so the mail service does not keep retrying other Vinted emails.
+    if (!sale) return res.json({ ok: true, skipped: 'Not a Vinted sale or shipping label email' });
 
     const externalId = sale.conversationId
       ? `vinted:${sale.conversationId}`
@@ -285,6 +288,54 @@ app.post(
     }
   })
 );
+
+// A shipping label email: mark the matching Vinted order Shipped and save the tracking number.
+// Matching: same Vinted transaction id (repeat email), else the oldest open Vinted order for the
+// same item that has no tracking yet. If no order matches (sale email never came in), one is created.
+async function applyLabel(label, res) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (label.transactionId) {
+      const { rows: done } = await client.query(`SELECT id FROM orders WHERE vinted_transaction_id = $1`, [label.transactionId]);
+      if (done.length) { await client.query('ROLLBACK'); return res.json({ ok: true, skipped: 'Label already applied', orderNo: orderNo(done[0].id) }); }
+    }
+    const { rows: match } = await client.query(
+      `SELECT id, status FROM orders WHERE source = 'vinted' AND tracking_code IS NULL
+         AND status NOT IN ('shipped','delivered','cancelled') AND lower(design_notes) = lower($1)
+       ORDER BY created_at LIMIT 1 FOR UPDATE`, [label.item]);
+    let id;
+    if (match.length) {
+      id = match[0].id;
+      await client.query(`UPDATE orders SET status = 'shipped', tracking_code = $1, vinted_transaction_id = $2, updated_at = now() WHERE id = $3`,
+        [label.tracking, label.transactionId, id]);
+      await logEvent(client, id, 'status', `Status: ${STATUS_NAMES[match[0].status] || match[0].status} → Shipped (Vinted shipping label)`);
+    } else {
+      const product = matchProduct(await getProducts(client), label.item);
+      const cost = costsFor(product, label.quantity);
+      const { rows } = await client.query(
+        `INSERT INTO orders (source, status, customer_name, organization, design_notes, quantity, payment_method, internal_notes,
+           external_id, tracking_code, vinted_transaction_id, unit_cost_cents, material_cost_cents)
+         VALUES ('vinted', 'shipped', 'Vinted buyer', 'Vinted', $1, $2, 'Vinted', $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (external_id) WHERE external_id IS NOT NULL DO NOTHING RETURNING id`,
+        [label.item, label.quantity,
+          'The sale email for this order never came in, so the buyer and price are missing. Look them up in Vinted and add them here.',
+          label.transactionId ? `vinted:tx:${label.transactionId}` : null, label.tracking, label.transactionId, cost.unit, cost.material]);
+      if (!rows.length) { await client.query('ROLLBACK'); return res.json({ ok: true, skipped: 'Label already applied' }); }
+      id = rows[0].id;
+      await logEvent(client, id, 'created', 'Created from a Vinted shipping label email (no matching sale found)');
+      if (product) await logEvent(client, id, 'edit', `Cost filled from standard product "${product.name}" (${fmtMoney(product.cost_cents)} per ball)`);
+    }
+    await logEvent(client, id, 'edit', `Tracking: ${label.tracking}${label.transactionId ? ` · Vinted transaction ${label.transactionId}` : ''}`);
+    await client.query('COMMIT');
+    console.log(`Vinted label applied to ${orderNo(id)}: ${label.item}, tracking ${label.tracking}`);
+    res.json({ ok: true, orderNo: orderNo(id), status: 'shipped' });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Vinted label failed:', err);
+    res.status(500).json({ error: 'Could not apply the Vinted shipping label.' });
+  } finally { client.release(); }
+}
 
 // ---------- admin auth ----------
 const adminJson = express.json({ limit: '9mb' });
@@ -351,7 +402,7 @@ app.get('/api/admin/stats', requireAdmin, wrap(async (req, res) => {
     SELECT
       count(*) FILTER (WHERE status NOT IN ('delivered','cancelled'))                       AS open_orders,
       count(*) FILTER (WHERE status = 'new')                                                AS new_orders,
-      count(*) FILTER (WHERE status NOT IN ('delivered','cancelled') AND need_by IS NOT NULL
+      count(*) FILTER (WHERE status NOT IN ('shipped','delivered','cancelled') AND need_by IS NOT NULL
                          AND need_by <= current_date + 7)                                   AS due_soon,
       COALESCE(sum(GREATEST(COALESCE(price_cents,0) - paid_cents, 0)) FILTER (WHERE status <> 'cancelled'), 0) AS outstanding,
       COALESCE(sum(price_cents) FILTER (WHERE status <> 'cancelled'), 0)                     AS booked_total,
@@ -393,7 +444,7 @@ app.get('/api/admin/stats', requireAdmin, wrap(async (req, res) => {
 
 app.get('/api/admin/orders/:id', requireAdmin, wrap(async (req, res) => {
   const id = intOrNull(req.params.id);
-  const { rows } = await pool.query(`SELECT ${LIST_COLS}, design_notes, design, logo_filename, internal_notes FROM orders WHERE id = $1`, [id]);
+  const { rows } = await pool.query(`SELECT ${LIST_COLS}, design_notes, design, logo_filename, internal_notes, tracking_code, vinted_transaction_id FROM orders WHERE id = $1`, [id]);
   if (!rows.length) return res.status(404).json({ error: 'That order no longer exists.' });
   const { rows: events } = await pool.query(
     `SELECT id, at, kind, regexp_replace(text, ' ?\\[amount_cents=[0-9]+\\]', '') AS text FROM order_events WHERE order_id = $1 ORDER BY at DESC, id DESC`, [id]);
@@ -446,7 +497,7 @@ const LABELS = {
   design_notes: 'Design details', unit_cost_cents: 'Your cost per ball', material_cost_cents: 'Material cost', price_cents: 'Total quote', payment_method: 'Payment method', internal_notes: 'Internal notes',
 };
 const STATUS_NAMES = {
-  new: 'New', quoted: 'Quoted', approved: 'Approved', in_production: 'In production', ready: 'Ready',
+  new: 'New', quoted: 'Quoted', approved: 'Approved', in_production: 'In production', ready: 'Ready', shipped: 'Shipped',
   delivered: 'Delivered', cancelled: 'Cancelled',
 };
 const fmtMoney = (c) => (c === null || c === undefined ? '—' : `$${(c / 100).toFixed(2)}`);

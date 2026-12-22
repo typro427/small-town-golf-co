@@ -16,7 +16,7 @@ const pool = new Pool({
   max: 5,
 });
 
-const STATUSES = ['new', 'quoted', 'approved', 'in_production', 'ready', 'delivered', 'cancelled'];
+const STATUSES = ['new', 'quoted', 'approved', 'in_production', 'ready', 'shipped', 'delivered', 'cancelled'];
 
 async function migrate() {
   await pool.query(`
@@ -80,6 +80,8 @@ async function migrate() {
       value  JSONB NOT NULL
     );
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_id TEXT;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_code TEXT;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS vinted_transaction_id TEXT;
     CREATE UNIQUE INDEX IF NOT EXISTS orders_external_id_idx ON orders(external_id) WHERE external_id IS NOT NULL;
     INSERT INTO settings (key, value) VALUES ('products', '[{"name":"Wilson Boost","cost_cents":83}]')
       ON CONFLICT (key) DO NOTHING;

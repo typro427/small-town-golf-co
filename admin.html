@@ -19,6 +19,7 @@
   --s-approved:#0E7A72; --s-approved-bg:#DDF4F1;
   --s-prod:#6B3FB8; --s-prod-bg:#EFE7FB;
   --s-ready:#2E7D32; --s-ready-bg:#E2F3E3;
+  --s-ship:#0B6E99; --s-ship-bg:#DFF1F8;
   --s-done:#56665A; --s-done-bg:#E9EDE7;
   --s-cancel:#9B2C25; --s-cancel-bg:#FBEAE8;
   --display:"Barlow Condensed","Arial Narrow",Impact,sans-serif;
@@ -36,6 +37,7 @@
   --s-approved:#6FD6CB; --s-approved-bg:#0F3330;
   --s-prod:#C4A6F5; --s-prod-bg:#2A1D45;
   --s-ready:#8FD694; --s-ready-bg:#16341A;
+  --s-ship:#7CC8EA; --s-ship-bg:#0F2F3D;
   --s-done:#A1B3A0; --s-done-bg:#223026;
   --s-cancel:#FF8A80; --s-cancel-bg:#3A1714;
 }}
@@ -118,6 +120,7 @@ td.r,th.r{text-align:right}
 .st-approved{color:var(--s-approved);background:var(--s-approved-bg)}
 .st-in_production{color:var(--s-prod);background:var(--s-prod-bg)}
 .st-ready{color:var(--s-ready);background:var(--s-ready-bg)}
+.st-shipped{color:var(--s-ship);background:var(--s-ship-bg)}
 .st-delivered{color:var(--s-done);background:var(--s-done-bg)}
 .st-cancelled{color:var(--s-cancel);background:var(--s-cancel-bg)}
 .src{font-size:12px;color:var(--muted)}
@@ -147,6 +150,7 @@ td.r,th.r{text-align:right}
 .pipeline .st-approved{color:var(--s-approved);background:var(--s-approved-bg)}
 .pipeline .st-in_production{color:var(--s-prod);background:var(--s-prod-bg)}
 .pipeline .st-ready{color:var(--s-ready);background:var(--s-ready-bg)}
+.pipeline .st-shipped{color:var(--s-ship);background:var(--s-ship-bg)}
 .pipeline .st-delivered{color:var(--s-done);background:var(--s-done-bg)}
 .pipeline .st-cancelled{color:var(--s-cancel);background:var(--s-cancel-bg)}
 .art{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -576,7 +580,7 @@ td.r,th.r{text-align:right}
 const $ = (id) => document.getElementById(id);
 const STATUSES = [
   ['new','New'],['quoted','Quoted'],['approved','Approved'],['in_production','In production'],
-  ['ready','Ready'],['delivered','Delivered'],['cancelled','Cancelled']
+  ['ready','Ready'],['shipped','Shipped'],['delivered','Delivered'],['cancelled','Cancelled']
 ];
 const SNAME = Object.fromEntries(STATUSES);
 const TABS = [['open','Open'],...STATUSES,['all','All']];
@@ -668,7 +672,7 @@ function renderRows(){
   for (const o of list) {
     let need = '';
     if (o.need_by) {
-      const open = !['delivered','cancelled'].includes(o.status);
+      const open = !['shipped','delivered','cancelled'].includes(o.status);
       const d = daysUntil(o.need_by);
       const cls = open && d < 0 ? 'late' : open && d <= 7 ? 'soon' : '';
       need = el('span',{class:cls, text: fmtDate(o.need_by) + (open && d < 0 ? ' · late' : open && d <= 7 ? ' · ' + (d===0?'today':d+'d') : '')});
@@ -775,6 +779,13 @@ async function openOrder(id){
     history.replaceState(null,'','#order-' + id);
     $('dTitle').textContent = order.order_no;
     $('dMeta').textContent = (order.source === 'manual' ? 'Added by hand' : order.source === 'vinted' ? 'Vinted sale' : 'Website order') + ' · ' + fmtWhen(order.created_at);
+    if (order.tracking_code) {
+      const t = order.tracking_code;
+      const usps = /^9\d{20,25}$/.test(t);
+      $('dMeta').append(' · Tracking ', usps
+        ? el('a',{href:'https://tools.usps.com/go/TrackConfirmAction?tLabels=' + encodeURIComponent(t), target:'_blank', rel:'noopener', text:t})
+        : el('span',{text:t}));
+    }
     $('statusCard').hidden = false; $('activityCard').hidden = false; $('deleteZone').hidden = false;
     $('delConfirm').hidden = true; $('delBtn').hidden = false;
     $('saveBtn').textContent = 'Save changes'; $('dMsg').textContent = '';

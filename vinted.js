@@ -60,4 +60,22 @@ function parseSale({ html, text, subject }) {
   return { buyer, item, cents, conversationId, quantity };
 }
 
-module.exports = { parseSale, htmlToText, findConversationId };
+// Vinted's "<item> shipping label – use by <date>" email (PDF label attached).
+function parseLabel({ html, text, subject }) {
+  const body = html ? htmlToText(html) : String(text || '');
+  const all = `${subject || ''}\n${body}`;
+  if (!/vinted/i.test(all) || !/shipping label/i.test(all)) return null;
+  const grab = (label) => {
+    const m = body.match(new RegExp(`${label}:\\s*\\n?\\s*([^\\n]+)`, 'i'));
+    return m ? m[1].trim() : '';
+  };
+  const item = grab('Item').replace(/\s+/g, ' ').slice(0, 300);
+  const tracking = grab('Tracking code').replace(/[^A-Za-z0-9]/g, '').slice(0, 60);
+  const transactionId = grab('Transaction ID').replace(/[^0-9A-Za-z-]/g, '').slice(0, 60);
+  if (!item || !tracking) return null;
+  const pack = item.match(/(\d{1,3})\s*-?\s*(?:pack|pk|balls?)\b/i);
+  const quantity = pack ? Number(pack[1]) : /\bdozen\b/i.test(item) ? 12 : null;
+  return { item, tracking, transactionId: transactionId || null, quantity };
+}
+
+module.exports = { parseSale, parseLabel, htmlToText, findConversationId };
