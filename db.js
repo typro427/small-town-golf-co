@@ -81,6 +81,8 @@ async function migrate() {
     );
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_id TEXT;
     CREATE UNIQUE INDEX IF NOT EXISTS orders_external_id_idx ON orders(external_id) WHERE external_id IS NOT NULL;
+    INSERT INTO settings (key, value) VALUES ('products', '[{"name":"Wilson Boost","cost_cents":83}]')
+      ON CONFLICT (key) DO NOTHING;
     CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
     CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at DESC);
     CREATE INDEX IF NOT EXISTS order_events_order_idx ON order_events(order_id, at);

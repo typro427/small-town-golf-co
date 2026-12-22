@@ -255,20 +255,24 @@ app.post(
       ? `vinted:${sale.conversationId}`
       : `vinted:h:${crypto.createHash('sha256').update(`${sale.buyer}|${sale.item}|${sale.cents}|${h.date || h.Date || ''}`).digest('hex').slice(0, 32)}`;
 
+    const product = matchProduct(await getProducts(), sale.item);
+    const cost = costsFor(product, sale.quantity);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `INSERT INTO orders (source, status, customer_name, organization, design_notes, price_cents, payment_method, internal_notes, external_id, quantity, need_by)
-         VALUES ('vinted', 'new', $1, 'Vinted', $2, $3, 'Vinted', $4, $5, $6, (now() AT TIME ZONE 'America/New_York')::date + 5)
+        `INSERT INTO orders (source, status, customer_name, organization, design_notes, price_cents, payment_method, internal_notes, external_id, quantity, need_by,
+           unit_cost_cents, material_cost_cents)
+         VALUES ('vinted', 'new', $1, 'Vinted', $2, $3, 'Vinted', $4, $5, $6, (now() AT TIME ZONE 'America/New_York')::date + 5, $7, $8)
          ON CONFLICT (external_id) WHERE external_id IS NOT NULL DO NOTHING
          RETURNING id`,
         [sale.buyer, sale.item, sale.cents,
           `Vinted buyer: ${sale.buyer}\nItem: ${sale.item}\nShip within 5 days. Make the label in the Vinted message thread with the buyer.`,
-          externalId, sale.quantity]
+          externalId, sale.quantity, cost.unit, cost.material]
       );
       if (!rows.length) { await client.query('ROLLBACK'); return res.json({ ok: true, skipped: 'Already imported' }); }
       await logEvent(client, rows[0].id, 'created', `Imported from a Vinted sale email (${sale.item}, $${(sale.cents / 100).toFixed(2)})`);
+      if (product) await logEvent(client, rows[0].id, 'edit', `Cost filled from standard product "${product.name}" (${fmtMoney(product.cost_cents)} per ball)`);
       await client.query('COMMIT');
       console.log(`Vinted sale imported as ${orderNo(rows[0].id)}: ${sale.buyer}, ${sale.item}`);
       res.status(201).json({ ok: true, orderNo: orderNo(rows[0].id) });
@@ -664,6 +668,73 @@ app.get('/api/admin/orders/:id/invoice-copy', requireAdmin, wrap(async (req, res
 
 const INVOICE_COLS = `i.*, o.customer_name AS order_customer, o.paid_cents AS order_paid_cents,
   (o.logo_image IS NOT NULL) AS order_has_logo, (o.preview_image IS NOT NULL) AS order_has_preview`;
+
+// ---------- standard products (your cost per ball) ----------
+// A product matches an order when its name appears in the order's item text (case doesn't matter).
+// The longest matching name wins, so "Wilson Boost" and "Wilson Boost Pro" can both exist.
+const normText = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+async function getProducts(db = pool) {
+  const { rows } = await db.query(`SELECT value FROM settings WHERE key = 'products'`);
+  return rows[0] && Array.isArray(rows[0].value) ? rows[0].value : [];
+}
+function matchProduct(products, text) {
+  const hay = ` ${normText(text)} `;
+  let best = null;
+  for (const p of products) {
+    const n = normText(p.name);
+    if (n && hay.includes(` ${n} `) && (!best || n.length > normText(best.name).length)) best = p;
+  }
+  return best;
+}
+function costsFor(product, quantity) {
+  if (!product) return { unit: null, material: null };
+  return { unit: product.cost_cents, material: quantity ? product.cost_cents * quantity : null };
+}
+
+app.get('/api/admin/products', requireAdmin, wrap(async (req, res) => {
+  res.json({ products: await getProducts() });
+}));
+app.put('/api/admin/products', requireAdmin, adminJson, wrap(async (req, res) => {
+  const list = Array.isArray((req.body || {}).products) ? req.body.products : null;
+  if (!list || list.length > 200) return res.status(400).json({ error: 'Could not read the product list.' });
+  const products = [];
+  const seen = new Set();
+  for (const raw of list) {
+    const name = clean((raw || {}).name, 80);
+    if (!name && ((raw || {}).cost === '' || (raw || {}).cost === undefined)) continue; // blank row
+    const cost = moneyToCents((raw || {}).cost);
+    if (!name || !normText(name)) return res.status(400).json({ error: 'Every product needs a name.' });
+    if (cost === null || cost === undefined) return res.status(400).json({ error: `Add a cost per ball for ${name}.` });
+    const key = normText(name);
+    if (seen.has(key)) return res.status(400).json({ error: `${name} is listed twice.` });
+    seen.add(key);
+    products.push({ name, cost_cents: cost });
+  }
+  const client = await pool.connect();
+  let filled = 0;
+  try {
+    await client.query('BEGIN');
+    await client.query(`INSERT INTO settings (key, value) VALUES ('products', $1)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(products)]);
+    // Fill in cost on open orders that don't have one yet. Orders with a cost already are never changed.
+    const { rows } = await client.query(`SELECT id, design_notes, quantity, material_cost_cents FROM orders
+      WHERE unit_cost_cents IS NULL AND status <> 'cancelled' AND design_notes IS NOT NULL`);
+    for (const o of rows) {
+      const p = matchProduct(products, o.design_notes);
+      if (!p) continue;
+      const c = costsFor(p, o.quantity);
+      await client.query(`UPDATE orders SET unit_cost_cents = $1,
+          material_cost_cents = COALESCE(material_cost_cents, $2), updated_at = now() WHERE id = $3`, [c.unit, c.material, o.id]);
+      await logEvent(client, o.id, 'edit', `Cost filled from standard product "${p.name}" (${fmtMoney(p.cost_cents)} per ball)`);
+      filled += 1;
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally { client.release(); }
+  res.json({ ok: true, products, filled });
+}));
 
 app.get('/api/admin/business', requireAdmin, wrap(async (req, res) => {
   res.json({ business: await getBusiness() });

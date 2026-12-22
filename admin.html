@@ -257,6 +257,13 @@ td.r,th.r{text-align:right}
 .stamp.void{color:#B3261E}
 @media (max-width:700px){.paper{padding:28px 20px}.p-head,.p-bottom{flex-direction:column}.p-totals{width:100%}.p-notes{max-width:none}.p-title{text-align:left;min-width:0}.p-meta{margin-left:0}}
 
+/* standard products */
+.prod-rows{display:grid;gap:8px;margin-top:12px}
+.prod-row{display:grid;grid-template-columns:1fr 130px auto;gap:8px;align-items:end}
+.prod-row .x{background:none;border:0;color:var(--muted);font-size:22px;line-height:1;padding:10px 6px;cursor:pointer}
+.prod-row .x:hover{color:#B3261E}
+@media (max-width:520px){.prod-row{grid-template-columns:1fr 100px auto}}
+
 /* business details */
 .modal{position:fixed;inset:0;z-index:35;background:rgba(8,16,10,.38);display:grid;place-items:center;padding:16px}
 .modal .card{width:min(540px,100%);max-height:92vh;overflow:auto}
@@ -319,6 +326,7 @@ td.r,th.r{text-align:right}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" type="search" placeholder="Search name, business, email, STG-1001">
       </label>
+      <button class="btn ghost" type="button" id="prodBtn">Products</button>
     </section>
 
     <section class="tablewrap">
@@ -549,6 +557,17 @@ td.r,th.r{text-align:right}
   </section>
 </div>
 
+<!-- Standard products -->
+<div class="modal" id="prodModal" hidden role="dialog" aria-modal="true" aria-labelledby="prodTitle">
+  <section class="card">
+    <h3 id="prodTitle">Products</h3>
+    <p class="hint">Your cost per ball for each product. When a Vinted sale's title includes a product name, its cost per ball and material cost fill in by themselves. Saving also fills open orders that have no cost yet; costs you've already entered are never changed.</p>
+    <div id="prodRows" class="prod-rows"></div>
+    <button class="btn ghost" type="button" id="prodAdd" style="margin-top:10px">+ Add product</button>
+    <div class="tools"><span class="src" id="prodMsg" style="margin-right:auto"></span><button class="btn ghost" type="button" id="prodCancel">Cancel</button><button class="btn" type="button" id="prodSave">Save</button></div>
+  </section>
+</div>
+
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script>
@@ -590,7 +609,7 @@ function el(tag, attrs, ...kids){ const e = document.createElement(tag); for (co
 function pill(s){ return el('span',{class:'pill st-'+s, text:SNAME[s]||s}); }
 
 // ---------- views ----------
-function showLogin(){ $('appView').hidden = true; closeDrawer(true); $('invEditor').hidden = true; $('bizModal').hidden = true; $('loginView').hidden = false; setTimeout(()=>$('pw').focus(), 0); }
+function showLogin(){ $('appView').hidden = true; closeDrawer(true); $('invEditor').hidden = true; $('bizModal').hidden = true; $('prodModal').hidden = true; $('loginView').hidden = false; setTimeout(()=>$('pw').focus(), 0); }
 async function showApp(){ $('loginView').hidden = true; $('appView').hidden = false; buildTabs(); await refresh(); openFromHash(); }
 
 $('loginForm').addEventListener('submit', async (e) => {
@@ -738,6 +757,7 @@ $('scrim').addEventListener('click', () => closeDrawer());
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!$('bizModal').hidden) { $('bizModal').hidden = true; return; }
+  if (!$('prodModal').hidden) { $('prodModal').hidden = true; return; }
   if (!$('invEditor').hidden) { closeInvoice(); return; }
   if (!$('drawer').hidden) closeDrawer();
 });
@@ -1122,6 +1142,41 @@ $('bizSave').addEventListener('click', async () => {
   const body = {}; for (const k of BIZ) body[k] = $('biz-' + k).value;
   try { await api('/api/admin/business', { method:'PUT', body }); $('bizModal').hidden = true; toast('Business details saved'); }
   catch (err) { $('bizMsg').textContent = err.message; }
+});
+
+// --- standard products ---
+let prodSeq = 0;
+function prodRow(p){
+  const n = ++prodSeq;
+  const name = el('input',{id:'pn'+n, maxlength:'80', placeholder:'e.g. Wilson Boost'}); name.value = p.name || '';
+  const cost = el('input',{id:'pc'+n, inputmode:'decimal', placeholder:'0.83'}); cost.value = p.cost_cents === undefined || p.cost_cents === null ? '' : (p.cost_cents/100).toFixed(2);
+  const x = el('button',{class:'x', type:'button', 'aria-label':'Remove product', text:'×'});
+  const row = el('div',{class:'prod-row'},
+    el('div',{class:'f'}, el('label',{class:'label', for:'pn'+n, text:'Product name'}), name),
+    el('div',{class:'f'}, el('label',{class:'label', for:'pc'+n, text:'Cost per ball ($)'}), cost), x);
+  x.addEventListener('click', () => row.remove());
+  return row;
+}
+$('prodBtn').addEventListener('click', async () => {
+  try {
+    const { products } = await api('/api/admin/products');
+    const box = $('prodRows'); box.replaceChildren();
+    for (const p of products) box.append(prodRow(p));
+    if (!products.length) box.append(prodRow({}));
+    $('prodMsg').textContent = ''; $('prodModal').hidden = false;
+    const first = box.querySelector('input'); if (first) first.focus();
+  } catch (err) { toast(err.message); }
+});
+$('prodAdd').addEventListener('click', () => { const r = prodRow({}); $('prodRows').append(r); r.querySelector('input').focus(); });
+$('prodCancel').addEventListener('click', () => { $('prodModal').hidden = true; });
+$('prodSave').addEventListener('click', async () => {
+  const products = [...$('prodRows').querySelectorAll('.prod-row')].map(r => { const [n, c] = r.querySelectorAll('input'); return { name: n.value, cost: c.value }; });
+  try {
+    const r = await api('/api/admin/products', { method:'PUT', body:{ products } });
+    $('prodModal').hidden = true;
+    toast('Products saved' + (r.filled ? ' · cost filled on ' + r.filled + (r.filled === 1 ? ' order' : ' orders') : ''));
+    if (r.filled) refresh();
+  } catch (err) { $('prodMsg').textContent = err.message; }
 });
 
 // --- picture + copy from order ---
