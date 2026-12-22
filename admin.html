@@ -656,7 +656,7 @@ function renderRows(){
     }
     const bal = o.price_cents === null ? null : Math.max(0, o.price_cents - o.paid_cents);
     const tr = el('tr',{tabindex:'0','data-id':o.id},
-      el('td',{}, el('div',{class:'ono',text:o.order_no}), el('div',{class:'src',text:o.source==='manual'?'Added by hand':'Website'})),
+      el('td',{}, el('div',{class:'ono',text:o.order_no}), el('div',{class:'src',text:o.source==='manual'?'Added by hand':o.source==='vinted'?'Vinted':'Website'})),
       el('td',{class:'num',text: new Date(o.created_at).toLocaleDateString(undefined,{month:'short',day:'numeric'}) }),
       el('td',{class:'who'}, el('b',{text:o.customer_name}), el('span',{text:o.organization || o.email || ''})),
       el('td',{class:'r num',text: o.quantity ?? '—'}),
@@ -754,7 +754,7 @@ async function openOrder(id){
     state.current = order; state.draftStatus = null; state.newLogo = undefined;
     history.replaceState(null,'','#order-' + id);
     $('dTitle').textContent = order.order_no;
-    $('dMeta').textContent = (order.source === 'manual' ? 'Added by hand' : 'Website order') + ' · ' + fmtWhen(order.created_at);
+    $('dMeta').textContent = (order.source === 'manual' ? 'Added by hand' : order.source === 'vinted' ? 'Vinted sale' : 'Website order') + ' · ' + fmtWhen(order.created_at);
     $('statusCard').hidden = false; $('activityCard').hidden = false; $('deleteZone').hidden = false;
     $('delConfirm').hidden = true; $('delBtn').hidden = false;
     $('saveBtn').textContent = 'Save changes'; $('dMsg').textContent = '';

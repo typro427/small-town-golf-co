@@ -79,6 +79,8 @@ async function migrate() {
       key    TEXT PRIMARY KEY,
       value  JSONB NOT NULL
     );
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS external_id TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS orders_external_id_idx ON orders(external_id) WHERE external_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
     CREATE INDEX IF NOT EXISTS orders_created_idx ON orders(created_at DESC);
     CREATE INDEX IF NOT EXISTS order_events_order_idx ON order_events(order_id, at);

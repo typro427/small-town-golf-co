@@ -225,6 +225,63 @@ app.post(
   })
 );
 
+// ---------- Vinted sales imported from email ----------
+// Hotmail forwards Vinted's "You sold an item" emails to CloudMailin, which posts them here as JSON.
+// The secret token in the URL is the only way in, so the address stays private.
+const { parseSale } = require('./vinted');
+const VINTED_TOKEN = process.env.VINTED_INBOUND_TOKEN || '';
+function tokenMatches(input) {
+  const a = crypto.createHash('sha256').update(String(input)).digest();
+  const b = crypto.createHash('sha256').update(VINTED_TOKEN).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+app.post(
+  '/api/inbound/vinted/:token',
+  limiter({ windowMs: 60 * 60 * 1000, max: 200, message: 'Too many requests.' }),
+  (req, res, next) => {
+    if (VINTED_TOKEN.length < 24 || !tokenMatches(req.params.token)) return res.status(404).json({ error: 'Not found.' });
+    next();
+  },
+  express.json({ limit: '15mb' }),
+  wrap(async (req, res) => {
+    const b = req.body || {};
+    const h = b.headers || {};
+    const subject = h.subject || h.Subject || b.subject || '';
+    const sale = parseSale({ html: b.html || '', text: b.plain || b.text || '', subject });
+    // Answer 200 even when we skip, so the mail service does not keep retrying non-sale emails.
+    if (!sale) return res.json({ ok: true, skipped: 'Not a Vinted sale email' });
+
+    const externalId = sale.conversationId
+      ? `vinted:${sale.conversationId}`
+      : `vinted:h:${crypto.createHash('sha256').update(`${sale.buyer}|${sale.item}|${sale.cents}|${h.date || h.Date || ''}`).digest('hex').slice(0, 32)}`;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `INSERT INTO orders (source, status, customer_name, organization, design_notes, price_cents, payment_method, internal_notes, external_id, quantity, need_by)
+         VALUES ('vinted', 'new', $1, 'Vinted', $2, $3, 'Vinted', $4, $5, $6, (now() AT TIME ZONE 'America/New_York')::date + 5)
+         ON CONFLICT (external_id) WHERE external_id IS NOT NULL DO NOTHING
+         RETURNING id`,
+        [sale.buyer, sale.item, sale.cents,
+          `Vinted buyer: ${sale.buyer}\nItem: ${sale.item}\nShip within 5 days. Make the label in the Vinted message thread with the buyer.`,
+          externalId, sale.quantity]
+      );
+      if (!rows.length) { await client.query('ROLLBACK'); return res.json({ ok: true, skipped: 'Already imported' }); }
+      await logEvent(client, rows[0].id, 'created', `Imported from a Vinted sale email (${sale.item}, $${(sale.cents / 100).toFixed(2)})`);
+      await client.query('COMMIT');
+      console.log(`Vinted sale imported as ${orderNo(rows[0].id)}: ${sale.buyer}, ${sale.item}`);
+      res.status(201).json({ ok: true, orderNo: orderNo(rows[0].id) });
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('Vinted import failed:', err);
+      res.status(500).json({ error: 'Could not save the Vinted order.' });
+    } finally {
+      client.release();
+    }
+  })
+);
+
 // ---------- admin auth ----------
 const adminJson = express.json({ limit: '9mb' });
 app.post(
