@@ -248,6 +248,7 @@ app.post(
     const h = b.headers || {};
     const subject = h.subject || h.Subject || b.subject || '';
     const mail = { html: b.html || '', text: b.plain || b.text || '', subject };
+    console.log(`Vinted inbound email: "${String(subject).slice(0, 120)}"`);
     const label = parseLabel(mail);
     if (label) return applyLabel(label, res);
     const sale = parseSale(mail);
@@ -288,7 +289,7 @@ app.post(
           `Vinted buyer: ${sale.buyer}\nItem: ${sale.item}\nShip within 5 days. Make the label in the Vinted message thread with the buyer.`,
           externalId, sale.quantity, cost.unit, cost.material]
       );
-      if (!rows.length) { await client.query('ROLLBACK'); return res.json({ ok: true, skipped: 'Already imported' }); }
+      if (!rows.length) { await client.query('ROLLBACK'); console.log('Vinted sale already imported, skipped'); return res.json({ ok: true, skipped: 'Already imported' }); }
       await logEvent(client, rows[0].id, 'created', `Imported from a Vinted sale email (${sale.item}, $${(sale.cents / 100).toFixed(2)})`);
       if (product) await logEvent(client, rows[0].id, 'edit', `Cost filled from standard product "${product.name}" (${fmtMoney(product.cost_cents)} per ball)`);
       await client.query('COMMIT');
