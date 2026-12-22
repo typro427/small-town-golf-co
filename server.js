@@ -978,6 +978,44 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Something went wrong. Try again.' });
 });
 
+// One-time fix (Dec 22, 2026): four shipping labels created duplicate orders (STG-1007..1010) for
+// sales Tyler had already entered by hand (STG-1002..1005). Move the tracking onto his orders, mark them
+// Shipped, and remove the duplicates. Every step checks the rows are exactly as expected, so it is a no-op
+// once done or if anything has been changed by hand.
+async function mergeDec22LabelDuplicates() {
+  const pairs = [ // [hand-entered id, label duplicate id, Vinted transaction id]
+    [5, 7, '25481941516'], [4, 8, '25360257490'], [3, 9, '25359172170'], [2, 10, '25355068592'],
+  ];
+  const client = await pool.connect();
+  try {
+    for (const [keep, dupe, tx] of pairs) {
+      await client.query('BEGIN');
+      const { rows: d } = await client.query(
+        `SELECT * FROM orders WHERE id = $1 AND vinted_transaction_id = $2 AND customer_name = 'Vinted buyer'
+           AND price_cents IS NULL AND paid_cents = 0 FOR UPDATE`, [dupe, tx]);
+      const { rows: k } = await client.query(
+        `SELECT * FROM orders WHERE id = $1 AND source = 'manual' AND tracking_code IS NULL
+           AND vinted_transaction_id IS NULL FOR UPDATE`, [keep]);
+      const { rows: inv } = await client.query('SELECT 1 FROM invoices WHERE order_id = $1', [dupe]);
+      if (!d.length || !k.length || inv.length) { await client.query('ROLLBACK'); continue; }
+      await client.query(`UPDATE orders SET tracking_code = $1, vinted_transaction_id = $2,
+          status = CASE WHEN status IN ('delivered','cancelled') THEN status ELSE 'shipped' END, updated_at = now()
+        WHERE id = $3`, [d[0].tracking_code, tx, keep]);
+      if (!['delivered', 'cancelled', 'shipped'].includes(k[0].status)) {
+        await logEvent(client, keep, 'status', `Status: ${STATUS_NAMES[k[0].status] || k[0].status} → Shipped (Vinted shipping label)`);
+      }
+      await logEvent(client, keep, 'edit', `Tracking: ${d[0].tracking_code} · Vinted transaction ${tx} (moved from duplicate ${orderNo(dupe)}, now removed)`);
+      await client.query('DELETE FROM orders WHERE id = $1', [dupe]);
+      await client.query('COMMIT');
+      console.log(`Merged duplicate ${orderNo(dupe)} into ${orderNo(keep)}`);
+    }
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Duplicate merge skipped:', err.message);
+  } finally { client.release(); }
+}
+
 migrate()
+  .then(() => mergeDec22LabelDuplicates())
   .then(() => app.listen(PORT, () => console.log(`Small Town Golf Co. running on port ${PORT}`)))
   .catch((err) => { console.error('Database setup failed:', err); process.exit(1); });
