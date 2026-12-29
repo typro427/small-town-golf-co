@@ -595,6 +595,29 @@ app.patch('/api/admin/orders/:id', requireAdmin, adminJson, wrap(async (req, res
       const method = clean(body.paymentMethodForPayment, 60);
       await logEvent(client, id, 'payment', `Payment recorded: ${fmtMoney(pay)}${method ? ` (${method})` : ''} [amount_cents=${pay}]`);
     }
+    // One-click "Mark paid": records a payment for whatever is still owed.
+    let markedPaid = null;
+    if (body.markPaid === true) {
+      if (before.price_cents === null) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Set the order total first, then mark it paid.' }); }
+      const due = before.price_cents - (before.paid_cents || 0);
+      if (due > 0) {
+        vals.push(before.price_cents); sets.push(`paid_cents = $${vals.length}`);
+        const method = clean(body.paymentMethodForPayment, 60) || before.payment_method || '';
+        const { rows: ev } = await client.query('INSERT INTO order_events (order_id, kind, text) VALUES ($1, $2, $3) RETURNING id',
+          [id, 'payment', `Marked paid in full: ${fmtMoney(due)}${method ? ` (${method})` : ''} [amount_cents=${due}]`]);
+        markedPaid = { eventId: ev[0].id, amountCents: due };
+      }
+    }
+    // Undo a "Mark paid" made a moment ago (removes that payment and its history line).
+    if (body.undoMarkPaid !== undefined) {
+      const evId = intOrNull(body.undoMarkPaid);
+      const { rows: ev } = await client.query(
+        `SELECT id, (regexp_match(text, 'amount_cents=([0-9]+)'))[1]::int AS cents FROM order_events
+         WHERE id = $1 AND order_id = $2 AND kind = 'payment' AND text LIKE 'Marked paid in full:%' AND at > now() - interval '30 minutes'`, [evId, id]);
+      if (!ev.length) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'That can no longer be undone. Record a refund instead.' }); }
+      vals.push(Math.max(0, (before.paid_cents || 0) - (ev[0].cents || 0))); sets.push(`paid_cents = $${vals.length}`);
+      await client.query('DELETE FROM order_events WHERE id = $1', [ev[0].id]);
+    }
     if (body.refundDollars !== undefined && body.refundDollars !== '') {
       const ref = moneyToCents(body.refundDollars);
       if (!ref) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Enter the refund amount in dollars.' }); }
@@ -609,7 +632,7 @@ app.patch('/api/admin/orders/:id', requireAdmin, adminJson, wrap(async (req, res
     const note = clean(body.addNote, 2000);
     if (note) await logEvent(client, id, 'note', note);
     await client.query('COMMIT');
-    res.json({ ok: true });
+    res.json({ ok: true, markedPaid });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error(err);

@@ -169,7 +169,7 @@ td.r,th.r{text-align:right}
 .money .s{font-size:12px;color:var(--muted)}
 .subhead{margin:14px 0 6px}
 .r.loss{color:var(--danger)}
-.payrow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
+.payrow{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px;align-items:end}
 @media (max-width:560px){.payrow{grid-template-columns:1fr 1fr}.payrow .btn{grid-column:1/-1;justify-content:center}}
 .timeline{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .timeline li{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
@@ -180,6 +180,10 @@ td.r,th.r{text-align:right}
 .timeline .k-status{font-weight:600}
 .copy{border:0;background:none;color:var(--fairway-deep);cursor:pointer;font-size:13px;padding:0}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--danger-bg);color:var(--danger);border-radius:12px;padding:10px 12px;font-size:14px}
+.toast button{margin-left:12px;border:0;background:none;color:#B9E08A;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:0}
+.paidbtn{margin-left:8px;border:1.5px solid var(--fairway);background:transparent;color:var(--fairway-deep);border-radius:999px;padding:4px 10px;font:700 12px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;vertical-align:middle}
+.paidbtn:hover{background:var(--fairway);color:var(--on-fairway)}
+.paidbtn:disabled{opacity:.5;cursor:default}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--pine);color:#F2F7EE;padding:10px 16px;border-radius:999px;font-weight:600;z-index:40;box-shadow:0 10px 30px -10px rgba(0,0,0,.4)}
 @media (prefers-color-scheme:dark){.toast{color:#0D1610}}
 @media (prefers-reduced-motion:no-preference){.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(24px);opacity:.6}}}
@@ -440,6 +444,7 @@ td.r,th.r{text-align:right}
         <div class="f"><label class="label" for="payAmt">Record a payment ($)</label><input id="payAmt" inputmode="decimal" placeholder="e.g. 120"></div>
         <div class="f"><label class="label" for="payMethod">Paid by</label><input id="payMethod" list="methods" maxlength="60"></div>
         <button class="btn ghost" type="button" id="payBtn">Add payment</button>
+        <button class="btn" type="button" id="markPaidBtn" hidden>Mark paid</button>
       </div>
     </section>
 
@@ -688,7 +693,8 @@ function renderRows(){
       el('td',{class:'r num',text: o.price_cents === null ? 'Not priced' : money(o.price_cents)}),
       (() => { const p = profitOf(o.price_cents, o.material_cost_cents);
         return el('td',{class:'r num' + (p !== null && p < 0 ? ' loss' : ''), text: p === null ? '—' : (p < 0 ? '−' : '') + money(Math.abs(p))}); })(),
-      el('td',{class:'r num'}, bal === null ? '—' : bal === 0 ? el('span',{class:'src',text:'Paid'}) : el('b',{text:money(bal)}))
+      el('td',{class:'r num'}, bal === null ? '—' : bal === 0 ? el('span',{class:'src',text:'Paid'}) : el('b',{text:money(bal)}),
+        bal ? paidButton(o, bal) : null)
     );
     tr.addEventListener('click', () => openOrder(o.id));
     tr.addEventListener('keydown', (e) => { if (e.key==='Enter') openOrder(o.id); });
@@ -810,7 +816,47 @@ function renderMoney(o){
   $('m-bal').textContent = bal === null ? '—' : money(bal);
   $('m-balbox').className = bal === null ? '' : bal > 0 ? 'owed' : 'clear';
   $('payMethod').value = o.payment_method || '';
+  $('markPaidBtn').hidden = !bal;
+  $('markPaidBtn').textContent = bal ? 'Mark paid · ' + money(bal) : 'Mark paid';
 }
+
+// ---------- one-click "Mark paid" ----------
+function toastUndo(msg, onUndo){
+  const t = $('toast'); t.textContent = msg;
+  const b = el('button',{type:'button',text:'Undo'});
+  b.addEventListener('click', async () => { t.hidden = true; await onUndo(); });
+  t.append(b); t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(()=>t.hidden=true, 8000);
+}
+async function markPaid(o, method){
+  const r = await api('/api/admin/orders/' + o.id, { method:'PATCH', body:{ markPaid: true, paymentMethodForPayment: method || '' } });
+  await refresh();
+  if (state.current && state.current.id === o.id) await openOrder(o.id);
+  if (!r.markedPaid) { toast(o.order_no + ' was already paid'); return; }
+  toastUndo(o.order_no + ' marked paid (' + money(r.markedPaid.amountCents) + ')', async () => {
+    try {
+      await api('/api/admin/orders/' + o.id, { method:'PATCH', body:{ undoMarkPaid: r.markedPaid.eventId } });
+      toast('Undone – ' + o.order_no + ' owes ' + money(r.markedPaid.amountCents) + ' again');
+      await refresh();
+      if (state.current && state.current.id === o.id) await openOrder(o.id);
+    } catch (err) { toast(err.message); }
+  });
+}
+function paidButton(o, bal){
+  const b = el('button',{type:'button',class:'paidbtn',title:'Record ' + money(bal) + ' paid, so the balance is $0','aria-label':'Mark ' + o.order_no + ' paid',text:'Mark paid'});
+  b.addEventListener('click', async (e) => {
+    e.stopPropagation(); b.disabled = true;
+    try { await markPaid(o); } catch (err) { toast(err.message); b.disabled = false; }
+  });
+  b.addEventListener('keydown', (e) => e.stopPropagation());
+  return b;
+}
+$('markPaidBtn').addEventListener('click', async () => {
+  const o = state.current; if (!o || !o.id) return;
+  if ($('dMsg').textContent === 'Unsaved changes') { $('dMsg').textContent = 'Save the order first, then mark it paid.'; return; }
+  $('markPaidBtn').disabled = true;
+  try { await markPaid(o, $('payMethod').value.trim()); } catch (err) { $('dMsg').textContent = err.message; }
+  finally { $('markPaidBtn').disabled = false; }
+});
 
 function renderTimeline(events){
   const ul = $('timeline'); ul.textContent = '';
