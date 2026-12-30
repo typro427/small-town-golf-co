@@ -971,6 +971,37 @@ app.get('/api/admin/export.csv', requireAdmin, wrap(async (req, res) => {
   res.send('﻿' + lines.join('\r\n'));
 }));
 
+// ---------- the owner's Business Hub (off unless HUB_URL is set) ----------
+const HL = require('./hublink');
+app.get('/api/hub', wrap(async (req, res) => {
+  if (!(await HL.feedOk('golf', req))) return res.status(404).json({ error: 'Not found.' });
+  const { rows } = await pool.query(`
+    SELECT id, source, customer_name, quantity, design_notes, created_at, to_char(need_by, 'Mon FMDD') AS due, status,
+      (need_by < (now() AT TIME ZONE 'America/New_York')::date) AS late, (need_by <= (now() AT TIME ZONE 'America/New_York')::date + 2) AS soon
+    FROM orders WHERE status NOT IN ('shipped','delivered','cancelled') ORDER BY created_at DESC LIMIT 200`);
+  const { rows: [m] } = await pool.query(`SELECT COALESCE(sum(GREATEST(COALESCE(price_cents,0) - paid_cents, 0)) FILTER (WHERE source <> 'vinted'), 0)::bigint AS owed,
+    COALESCE(sum(price_cents) FILTER (WHERE date_trunc('month', created_at AT TIME ZONE 'America/New_York') = date_trunc('month', now() AT TIME ZONE 'America/New_York')), 0)::bigint AS month
+    FROM orders WHERE status <> 'cancelled'`);
+  const items = [];
+  for (const o of rows) {
+    const what = [o.quantity ? `${o.quantity} balls` : '', o.source === 'vinted' ? clean(o.design_notes || '', 90) : ''].filter(Boolean).join(', ');
+    const base = { to: `/admin#order-${o.id}` };
+    if (o.late) items.push({ ...base, id: `late:${o.id}`, level: 'urgent', title: `${orderNo(o.id)} for ${o.customer_name} is late`, text: `It was needed ${o.due}. ${what}` });
+    else if (o.soon) items.push({ ...base, id: `due:${o.id}`, level: 'normal', title: `${orderNo(o.id)} for ${o.customer_name} is due ${o.due}`, text: what });
+    else if (o.status === 'new') items.push({ ...base, id: `new:${o.id}`, level: 'normal', title: `New ${o.source === 'vinted' ? 'Vinted' : 'website'} order from ${o.customer_name}`, text: what });
+  }
+  const usd = (c) => '$' + Math.round(Number(c) / 100).toLocaleString('en-US');
+  res.set('Cache-Control', 'no-store').json({ stats: { golf: [
+    { label: 'orders to finish', value: String(rows.length) }, { label: 'new', value: String(rows.filter((o) => o.status === 'new').length) },
+    { label: 'sold this month', value: usd(m.month) }, { label: 'owed to you', value: usd(m.owed) }] }, items: items.slice(0, 40) });
+}));
+app.get('/hub/in', wrap(async (req, res) => {
+  const to = await HL.loginOk('golf', req.query);
+  if (!to) return res.redirect(303, '/admin');
+  setSession(res, makeToken(), SESSION_HOURS * 3600);
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(HL.onward(to));
+}));
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
 // ---------- pages ----------
